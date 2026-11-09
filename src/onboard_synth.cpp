@@ -9,6 +9,7 @@
 #include "audio_helpers.h"
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+#include <Adafruit_seesaw.h>
 
 // GUItool: begin automatically generated code
 AudioSynthWaveform waveform1;     // xy=164,340
@@ -80,6 +81,81 @@ AudioControlSGTL5000 sgtl5000_1; // xy=300.5,404
 
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire1, OLED_RESET);
 
+#define ENCODER_ADDR 0x36
+
+Adafruit_seesaw encoder(&Wire1);
+bool encoderReady = false;
+int32_t lastEncoderPosition = 0;
+
+struct WaveShape
+{
+  const char *name;
+  short type;
+};
+
+const WaveShape waveShapes[] = {
+    {"Sine", WAVEFORM_SINE},
+    {"Saw", WAVEFORM_SAWTOOTH},
+    {"Tri", WAVEFORM_TRIANGLE},
+    {"Square", WAVEFORM_SQUARE},
+};
+
+constexpr int NUM_WAVE_SHAPES = sizeof(waveShapes) / sizeof(waveShapes[0]);
+
+struct WaveCombo
+{
+  int primary;
+  int detune;
+};
+
+// Every unordered pair of shapes, including doubles (Sine+Sine, Sine+Saw, ...).
+constexpr int NUM_WAVE_COMBOS = NUM_WAVE_SHAPES * (NUM_WAVE_SHAPES + 1) / 2;
+WaveCombo waveCombos[NUM_WAVE_COMBOS];
+int waveComboIndex = 0;
+
+void buildWaveCombos()
+{
+  int n = 0;
+  for (int a = 0; a < NUM_WAVE_SHAPES; ++a)
+  {
+    for (int b = a; b < NUM_WAVE_SHAPES; ++b)
+    {
+      waveCombos[n++] = {a, b};
+    }
+  }
+}
+
+void applyWaveCombo(int comboIndex)
+{
+  const WaveCombo &combo = waveCombos[comboIndex];
+  for (int i = 0; i < NUM_VOICES; ++i)
+  {
+    oscillators[i]->begin(waveShapes[combo.primary].type);
+    detuneOscillators[i]->begin(waveShapes[combo.detune].type);
+  }
+}
+
+// Returns true if the encoder moved and the wave combo changed.
+bool pollEncoder()
+{
+  if (!encoderReady)
+  {
+    return false;
+  }
+
+  const int32_t position = encoder.getEncoderPosition();
+  const int32_t delta = position - lastEncoderPosition;
+  if (delta == 0)
+  {
+    return false;
+  }
+
+  lastEncoderPosition = position;
+  waveComboIndex = ((waveComboIndex + delta) % NUM_WAVE_COMBOS + NUM_WAVE_COMBOS) % NUM_WAVE_COMBOS;
+  applyWaveCombo(waveComboIndex);
+  return true;
+}
+
 void scanI2C()
 {
   Serial.println("Scanning I2C bus...");
@@ -127,79 +203,101 @@ constexpr float ADC_MAX = 4095.0f;
 const int TABLE_SIZE = 257;
 float activeTable[TABLE_SIZE];
 
-struct DisplayValueState
+struct ControlChangeState
 {
-  const char *name;
   float lastValue;
   bool initialized;
 };
 
-DisplayValueState displayValues[] = {
-    {"S1", 0.0f, false},
-    {"S2", 0.0f, false},
-    {"S3", 0.0f, false},
-    {"S4", 0.0f, false},
-    {"P1", 0.0f, false},
-    {"P2", 0.0f, false},
-    {"P3", 0.0f, false},
-    {"P4", 0.0f, false},
+// Order: S1-S4, P1-P4.
+ControlChangeState controlStates[8] = {};
+
+// Values each control is actually driving, for display.
+struct ControlReadouts
+{
+  float attackMs;
+  float decayMs;
+  float sustainLevel;
+  float releaseMs;
+  float octaveShift;
+  float cutoffHz;
+  float resonance;
+  float reverbRoom;
+  float lfoHz; // 0 when the LFO is off
 };
 
-void renderControlScreen(const char *name, float value)
+void printReadout(int x, int y, const char *label, float value, int decimals, const char *unit)
 {
+  display.setCursor(x, y);
+  display.print(label);
+  display.print(":");
+  display.print(value, decimals);
+  display.print(unit);
+}
+
+void renderControlScreen(const ControlReadouts &r)
+{
+  const WaveCombo &combo = waveCombos[waveComboIndex];
+
   display.clearDisplay();
   display.setTextSize(1);
   display.setTextColor(SSD1306_WHITE);
   display.setCursor(0, 0);
-  display.print("Last: ");
-  display.print(name);
-  display.print(" = ");
-  display.print(value, 2);
+  display.print("Wave: ");
+  display.print(waveShapes[combo.primary].name);
+  display.print(" + ");
+  display.print(waveShapes[combo.detune].name);
 
-  for (size_t i = 0; i < sizeof(displayValues) / sizeof(displayValues[0]); ++i)
+  // Left column: sliders (envelope + octave). Right column: pots (filter, reverb, LFO).
+  constexpr int L = 0;
+  constexpr int R = 64;
+  printReadout(L, 12, "Atk", r.attackMs, 0, "ms");
+  printReadout(L, 22, "Dec", r.decayMs, 0, "ms");
+  printReadout(L, 32, "Sus", r.sustainLevel, 2, "");
+  printReadout(L, 42, "Rel", r.releaseMs, 0, "ms");
+
+  display.setCursor(L, 52);
+  display.print("Oct:");
+  if (r.octaveShift >= 0.0f)
   {
-    int x = (i % 2) * 64;
-    int y = 18 + ((i / 2) * 12);
-    display.setCursor(x, y);
-    display.print(displayValues[i].name);
-    display.print(":");
-    display.print(displayValues[i].lastValue, 2);
+    display.print("+");
+  }
+  display.print(r.octaveShift, 2);
+
+  printReadout(R, 12, "Cut", r.cutoffHz, 0, "Hz");
+  printReadout(R, 22, "Res", r.resonance, 2, "");
+  printReadout(R, 32, "Rvb", r.reverbRoom, 2, "");
+  if (r.lfoHz > 0.0f)
+  {
+    printReadout(R, 42, "LFO", r.lfoHz, 2, "Hz");
+  }
+  else
+  {
+    display.setCursor(R, 42);
+    display.print("LFO:off");
   }
 
   display.display();
 }
 
-void updateDisplayForChangedControls(float s1, float s2, float s3, float s4,
-                                     float pot1, float pot2, float pot3, float pot4)
+// Returns true if any control moved enough to warrant a redraw.
+bool updateChangedControls(float s1, float s2, float s3, float s4,
+                           float pot1, float pot2, float pot3, float pot4)
 {
-  struct ControlSample
-  {
-    const char *name;
-    float value;
-  };
+  const float controls[] = {s1, s2, s3, s4, pot1, pot2, pot3, pot4};
 
-  ControlSample controls[] = {
-      {"S1", s1},
-      {"S2", s2},
-      {"S3", s3},
-      {"S4", s4},
-      {"P1", pot1},
-      {"P2", pot2},
-      {"P3", pot3},
-      {"P4", pot4},
-  };
-
+  bool changed = false;
   for (size_t i = 0; i < sizeof(controls) / sizeof(controls[0]); ++i)
   {
-    const float delta = fabsf(controls[i].value - displayValues[i].lastValue);
-    if (!displayValues[i].initialized || delta > 0.01f)
+    const float delta = fabsf(controls[i] - controlStates[i].lastValue);
+    if (!controlStates[i].initialized || delta > 0.01f)
     {
-      displayValues[i].lastValue = controls[i].value;
-      displayValues[i].initialized = true;
-      renderControlScreen(controls[i].name, controls[i].value);
-      return;
+      controlStates[i].lastValue = controls[i];
+      controlStates[i].initialized = true;
+      changed = true;
     }
   }
+  return changed;
 }
 
 void updateWaveshape(float morphParam)
@@ -223,6 +321,20 @@ void setup()
 
   Wire1.begin();
   scanI2C();
+
+  buildWaveCombos();
+
+  if (encoder.begin(ENCODER_ADDR))
+  {
+    encoderReady = true;
+    lastEncoderPosition = encoder.getEncoderPosition();
+    Serial.println("Encoder initialized");
+  }
+  else
+  {
+    Serial.print("Encoder init failed at 0x");
+    Serial.println(ENCODER_ADDR, HEX);
+  }
 
   if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR, false, false))
   {
@@ -285,6 +397,8 @@ void setup()
     envelopes[i]->release(200.0f);
   }
 
+  applyWaveCombo(waveComboIndex);
+
   for (int ch = 0; ch < 4; ++ch)
   {
     voiceMixA.gain(ch, 0.35f);
@@ -327,8 +441,6 @@ void loop()
   sendMidiCCIfChanged(7, s3);
   sendMidiCCIfChanged(8, s4);
 
-  updateDisplayForChangedControls(s1, s2, s3, s4, pot1, pot2, pot3, pot4);
-
   float cutoff = 220.0f + (pot1 * 4800.0f);
   float resonance = 0.5f + (pot2 * 8.0f);
   float room = 0.05f + (pot3 * 0.90f);
@@ -336,6 +448,7 @@ void loop()
 
   static float lfoPhase = 0.0f;
   float lfoValue = 0.0f;
+  float lfoSpeed = 0.0f;
 
   if (pot4 <= 0.01f)
   {
@@ -345,7 +458,7 @@ void loop()
   }
   else
   {
-    float lfoSpeed = 0.10f + (pot4 * 4.0f);
+    lfoSpeed = 0.10f + (pot4 * 4.0f);
     lfoPhase += (2.0f * PI / 60.0f) * lfoSpeed;
     lfoValue = sinf(lfoPhase);
     sine1.frequency(lfoSpeed);
@@ -361,6 +474,14 @@ void loop()
   float decayMs = 10.0f + (s2 * 1000.0f);
   float sustainLevel = 0.05f + (s2 * 0.90f);
   float releaseMs = 10.0f + (s3 * 1000.0f);
+
+  const bool waveChanged = pollEncoder();
+  const bool controlsChanged = updateChangedControls(s1, s2, s3, s4, pot1, pot2, pot3, pot4);
+  if (waveChanged || controlsChanged)
+  {
+    renderControlScreen({attackMs, decayMs, sustainLevel, releaseMs, octaveShift,
+                         cutoff, resonance, room, lfoSpeed});
+  }
 
   for (int i = 0; i < NUM_VOICES; ++i)
   {
