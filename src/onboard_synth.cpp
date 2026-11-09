@@ -71,6 +71,8 @@ AudioConnection patchCord27(freeverb1, 0, i2s1, 0);
 AudioConnection patchCord28(freeverb1, 0, i2s1, 1);
 AudioConnection patchCord29(freeverb1, 0, usb1, 0);
 AudioConnection patchCord30(freeverb1, 0, usb1, 1);
+AudioRecordQueue scopeQueue;
+AudioConnection patchCord31(freeverb1, 0, scopeQueue, 0);
 AudioControlSGTL5000 sgtl5000_1; // xy=300.5,404
 // GUItool: end automatically generated code
 
@@ -82,6 +84,7 @@ AudioControlSGTL5000 sgtl5000_1; // xy=300.5,404
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire1, OLED_RESET);
 
 #define ENCODER_ADDR 0x36
+#define ENCODER_SWITCH_PIN 24 // seesaw pin wired to the encoder's push switch
 
 Adafruit_seesaw encoder(&Wire1);
 bool encoderReady = false;
@@ -94,10 +97,10 @@ struct WaveShape
 };
 
 const WaveShape waveShapes[] = {
-    {"Sine", WAVEFORM_SINE},
+    {"Square", WAVEFORM_SQUARE},
     {"Saw", WAVEFORM_SAWTOOTH},
     {"Tri", WAVEFORM_TRIANGLE},
-    {"Square", WAVEFORM_SQUARE},
+    {"Sine", WAVEFORM_SINE},
 };
 
 constexpr int NUM_WAVE_SHAPES = sizeof(waveShapes) / sizeof(waveShapes[0]);
@@ -154,6 +157,27 @@ bool pollEncoder()
   waveComboIndex = ((waveComboIndex + delta) % NUM_WAVE_COMBOS + NUM_WAVE_COMBOS) % NUM_WAVE_COMBOS;
   applyWaveCombo(waveComboIndex);
   return true;
+}
+
+// Returns true once per press of the encoder's push switch.
+bool pollEncoderButton()
+{
+  if (!encoderReady)
+  {
+    return false;
+  }
+
+  static bool wasPressed = false;
+  static uint32_t lastChangeMs = 0;
+
+  const bool pressed = !encoder.digitalRead(ENCODER_SWITCH_PIN);
+  if (pressed != wasPressed && millis() - lastChangeMs > 30)
+  {
+    wasPressed = pressed;
+    lastChangeMs = millis();
+    return pressed;
+  }
+  return false;
 }
 
 void scanI2C()
@@ -280,13 +304,14 @@ void renderControlScreen(const ControlReadouts &r)
   display.display();
 }
 
-// Returns true if any control moved enough to warrant a redraw.
-bool updateChangedControls(float s1, float s2, float s3, float s4,
-                           float pot1, float pot2, float pot3, float pot4)
+// Returns the index (S1-S4, P1-P4) of the control that moved the most, or -1 if none moved.
+int updateChangedControls(float s1, float s2, float s3, float s4,
+                          float pot1, float pot2, float pot3, float pot4)
 {
   const float controls[] = {s1, s2, s3, s4, pot1, pot2, pot3, pot4};
 
-  bool changed = false;
+  int changedIndex = -1;
+  float largestDelta = 0.0f;
   for (size_t i = 0; i < sizeof(controls) / sizeof(controls[0]); ++i)
   {
     const float delta = fabsf(controls[i] - controlStates[i].lastValue);
@@ -294,10 +319,196 @@ bool updateChangedControls(float s1, float s2, float s3, float s4,
     {
       controlStates[i].lastValue = controls[i];
       controlStates[i].initialized = true;
-      changed = true;
+      if (changedIndex < 0 || delta > largestDelta)
+      {
+        changedIndex = static_cast<int>(i);
+        largestDelta = delta;
+      }
     }
   }
-  return changed;
+  return changedIndex;
+}
+
+enum class ScreenMode
+{
+  Controls,
+  Scope,
+};
+
+ScreenMode screenMode = ScreenMode::Controls;
+
+// Full-screen readout shown over the scope while a control is moving.
+constexpr int OVERLAY_NONE = -1;
+constexpr int OVERLAY_WAVE = 8; // 0-7 are the controls (S1-S4, P1-P4)
+constexpr uint32_t OVERLAY_HOLD_MS = 1000;
+int overlayControl = OVERLAY_NONE;
+uint32_t overlayChangedMs = 0;
+
+void formatValue(char *buf, size_t len, float value, int decimals, const char *unit, bool showSign = false)
+{
+  char number[16];
+  dtostrf(value, 0, decimals, number);
+  snprintf(buf, len, "%s%s%s", (showSign && value >= 0.0f) ? "+" : "", number, unit);
+}
+
+void printCentered(const char *text, int y, uint8_t size)
+{
+  int16_t x1, y1;
+  uint16_t w, h;
+  display.setTextSize(size);
+  display.getTextBounds(text, 0, y, &x1, &y1, &w, &h);
+  display.setCursor(w < SCREEN_WIDTH ? (SCREEN_WIDTH - w) / 2 : 0, y);
+  display.print(text);
+}
+
+void renderOverlay(int control, const ControlReadouts &r)
+{
+  static const char *const names[] = {
+      "Attack", "Decay/Sus", "Release", "Octave",
+      "Cutoff", "Resonance", "Reverb", "LFO Rate"};
+
+  char value[24];
+  char secondLine[24] = "";
+
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+
+  if (control == OVERLAY_WAVE)
+  {
+    const WaveCombo &combo = waveCombos[waveComboIndex];
+    printCentered("Wave", 4, 2);
+    snprintf(value, sizeof(value), "%s", waveShapes[combo.primary].name);
+    snprintf(secondLine, sizeof(secondLine), "+ %s", waveShapes[combo.detune].name);
+  }
+  else
+  {
+    printCentered(names[control], 4, 2);
+    switch (control)
+    {
+    case 0:
+      formatValue(value, sizeof(value), r.attackMs, 0, "ms");
+      break;
+    case 1:
+      formatValue(value, sizeof(value), r.decayMs, 0, "ms");
+      formatValue(secondLine, sizeof(secondLine), r.sustainLevel, 2, "");
+      break;
+    case 2:
+      formatValue(value, sizeof(value), r.releaseMs, 0, "ms");
+      break;
+    case 3:
+      formatValue(value, sizeof(value), r.octaveShift, 2, "", true);
+      break;
+    case 4:
+      formatValue(value, sizeof(value), r.cutoffHz, 0, "Hz");
+      break;
+    case 5:
+      formatValue(value, sizeof(value), r.resonance, 2, "");
+      break;
+    case 6:
+      formatValue(value, sizeof(value), r.reverbRoom, 2, "");
+      break;
+    case 7:
+      if (r.lfoHz > 0.0f)
+      {
+        formatValue(value, sizeof(value), r.lfoHz, 2, "Hz");
+      }
+      else
+      {
+        snprintf(value, sizeof(value), "off");
+      }
+      break;
+    }
+  }
+
+  if (secondLine[0] != '\0')
+  {
+    printCentered(value, 26, 2);
+    printCentered(secondLine, 46, 2);
+  }
+  else
+  {
+    printCentered(value, 32, 3);
+  }
+
+  display.display();
+}
+
+// Scope draws every SCOPE_DECIMATE-th sample so a full screen spans ~11.6ms,
+// enough for at least one cycle of the lowest notes.
+constexpr int SCOPE_DECIMATE = 4;
+constexpr int SCOPE_WINDOW = SCREEN_WIDTH * SCOPE_DECIMATE;
+constexpr int SCOPE_BUFFER = SCOPE_WINDOW * 2;
+constexpr float SCOPE_GAIN = 2.0f;
+constexpr int16_t SCOPE_TRIGGER_LEVEL = 500;
+constexpr uint32_t SCOPE_FRAME_MS = 33;
+int16_t scopeSamples[SCOPE_BUFFER] = {};
+uint32_t lastScopeFrameMs = 0;
+
+// Must run every loop while the queue is recording, or it runs out of audio memory.
+void drainScopeQueue()
+{
+  while (scopeQueue.available() > 0)
+  {
+    memmove(scopeSamples, scopeSamples + AUDIO_BLOCK_SAMPLES,
+            (SCOPE_BUFFER - AUDIO_BLOCK_SAMPLES) * sizeof(int16_t));
+    memcpy(scopeSamples + SCOPE_BUFFER - AUDIO_BLOCK_SAMPLES, scopeQueue.readBuffer(),
+           AUDIO_BLOCK_SAMPLES * sizeof(int16_t));
+    scopeQueue.freeBuffer();
+  }
+}
+
+void renderScope()
+{
+  // Start on a rising zero crossing (after dipping below the trigger level) so the trace holds still.
+  int start = SCOPE_BUFFER - SCOPE_WINDOW;
+  bool armed = false;
+  for (int i = 0; i < SCOPE_BUFFER - SCOPE_WINDOW; ++i)
+  {
+    if (scopeSamples[i] < -SCOPE_TRIGGER_LEVEL)
+    {
+      armed = true;
+    }
+    else if (armed && scopeSamples[i] >= 0)
+    {
+      start = i;
+      break;
+    }
+  }
+
+  display.clearDisplay();
+  int prevY = 0;
+  for (int x = 0; x < SCREEN_WIDTH; ++x)
+  {
+    const float sample = scopeSamples[start + x * SCOPE_DECIMATE] * SCOPE_GAIN / 32768.0f;
+    const int y = constrain(static_cast<int>(SCREEN_HEIGHT / 2 - sample * (SCREEN_HEIGHT / 2)), 0, SCREEN_HEIGHT - 1);
+    if (x == 0)
+    {
+      display.drawPixel(x, y, SSD1306_WHITE);
+    }
+    else
+    {
+      display.drawLine(x - 1, prevY, x, y, SSD1306_WHITE);
+    }
+    prevY = y;
+  }
+  display.display();
+}
+
+void toggleScreenMode()
+{
+  overlayControl = OVERLAY_NONE;
+  if (screenMode == ScreenMode::Controls)
+  {
+    screenMode = ScreenMode::Scope;
+    memset(scopeSamples, 0, sizeof(scopeSamples));
+    scopeQueue.begin();
+  }
+  else
+  {
+    screenMode = ScreenMode::Controls;
+    scopeQueue.end();
+    scopeQueue.clear();
+  }
 }
 
 void updateWaveshape(float morphParam)
@@ -328,6 +539,7 @@ void setup()
   {
     encoderReady = true;
     lastEncoderPosition = encoder.getEncoderPosition();
+    encoder.pinMode(ENCODER_SWITCH_PIN, INPUT_PULLUP);
     Serial.println("Encoder initialized");
   }
   else
@@ -473,14 +685,47 @@ void loop()
   float attackMs = 1.0f + (s1 * 1000.0f);
   float decayMs = 10.0f + (s2 * 1000.0f);
   float sustainLevel = 0.05f + (s2 * 0.90f);
-  float releaseMs = 10.0f + (s3 * 1000.0f);
+  float releaseMs = 10.0f + (s3 * 5000.0f);
 
+  const bool buttonPressed = pollEncoderButton();
   const bool waveChanged = pollEncoder();
-  const bool controlsChanged = updateChangedControls(s1, s2, s3, s4, pot1, pot2, pot3, pot4);
-  if (waveChanged || controlsChanged)
+  const int changedControl = updateChangedControls(s1, s2, s3, s4, pot1, pot2, pot3, pot4);
+  const ControlReadouts readouts = {attackMs, decayMs, sustainLevel, releaseMs, octaveShift,
+                                    cutoff, resonance, room, lfoSpeed};
+
+  if (buttonPressed)
   {
-    renderControlScreen({attackMs, decayMs, sustainLevel, releaseMs, octaveShift,
-                         cutoff, resonance, room, lfoSpeed});
+    toggleScreenMode();
+  }
+
+  if (screenMode == ScreenMode::Controls)
+  {
+    if (buttonPressed || waveChanged || changedControl >= 0)
+    {
+      renderControlScreen(readouts);
+    }
+  }
+  else
+  {
+    drainScopeQueue();
+
+    const int overlayTarget = waveChanged ? OVERLAY_WAVE : changedControl;
+    if (overlayTarget != OVERLAY_NONE)
+    {
+      overlayControl = overlayTarget;
+      overlayChangedMs = millis();
+      renderOverlay(overlayControl, readouts);
+    }
+    else if (overlayControl != OVERLAY_NONE && millis() - overlayChangedMs >= OVERLAY_HOLD_MS)
+    {
+      overlayControl = OVERLAY_NONE;
+    }
+
+    if (overlayControl == OVERLAY_NONE && (buttonPressed || millis() - lastScopeFrameMs >= SCOPE_FRAME_MS))
+    {
+      renderScope();
+      lastScopeFrameMs = millis();
+    }
   }
 
   for (int i = 0; i < NUM_VOICES; ++i)
