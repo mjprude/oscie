@@ -6,19 +6,9 @@
 #include <SerialFlash.h>
 #include <map>
 #include <string>
-
-constexpr int MIDI_CHANNEL = 1;
-constexpr int MIDI_VELOCITY = 100;
-
-struct MidiCCState
-{
-  bool initialized;
-  uint8_t lastValue;
-};
-
-MidiCCState ccState[8] = {};
-
-constexpr int NUM_MIDI_CCS = 8;
+#include "audio_helpers.h"
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
 
 // GUItool: begin automatically generated code
 AudioSynthWaveform waveform1;     // xy=164,340
@@ -27,6 +17,12 @@ AudioSynthWaveform waveform3;     // xy=164,340
 AudioSynthWaveform waveform4;     // xy=164,340
 AudioSynthWaveform waveform5;     // xy=164,340
 AudioSynthWaveform waveform6;     // xy=164,340
+AudioSynthWaveform detune1;       // dual-osc det
+AudioSynthWaveform detune2;       // dual-osc detune companion
+AudioSynthWaveform detune3;       // dual-osc detune companion
+AudioSynthWaveform detune4;       // dual-osc detune companion
+AudioSynthWaveform detune5;       // dual-osc detune companion
+AudioSynthWaveform detune6;       // dual-osc detune companion
 AudioEffectEnvelope envelope1;    // xy=352,262
 AudioEffectEnvelope envelope2;    // xy=352,262
 AudioEffectEnvelope envelope3;    // xy=352,262
@@ -50,26 +46,53 @@ AudioConnection patchCord3(waveform3, envelope3);
 AudioConnection patchCord4(waveform4, envelope4);
 AudioConnection patchCord5(waveform5, envelope5);
 AudioConnection patchCord6(waveform6, envelope6);
-AudioConnection patchCord7(envelope1, 0, voiceMixA, 0);
-AudioConnection patchCord8(envelope2, 0, voiceMixA, 1);
-AudioConnection patchCord9(envelope3, 0, voiceMixA, 2);
-AudioConnection patchCord10(envelope4, 0, voiceMixA, 3);
-AudioConnection patchCord11(envelope5, 0, voiceMixB, 0);
-AudioConnection patchCord12(envelope6, 0, voiceMixB, 1);
-AudioConnection patchCord13(voiceMixA, 0, voiceMixMain, 0);
-AudioConnection patchCord14(voiceMixB, 0, voiceMixMain, 1);
-AudioConnection patchCord15(voiceMixMain, waveshape1);
-AudioConnection patchCord16(sine1, 0, filter1, 1);
-AudioConnection patchCord17(waveshape1, 0, filter1, 0);
-AudioConnection patchCord18(filter1, 0, amp1, 0);
-AudioConnection patchCord19(amp1, freeverb1);
-AudioConnection patchCord20(freeverb1, fft1024_1);
-AudioConnection patchCord21(freeverb1, 0, i2s1, 0);
-AudioConnection patchCord22(freeverb1, 0, i2s1, 1);
-AudioConnection patchCord23(freeverb1, 0, usb1, 0);
-AudioConnection patchCord24(freeverb1, 0, usb1, 1);
+AudioConnection patchCord7(detune1, 0, envelope1, 0);
+AudioConnection patchCord8(detune2, 0, envelope2, 0);
+AudioConnection patchCord9(detune3, 0, envelope3, 0);
+AudioConnection patchCord10(detune4, 0, envelope4, 0);
+AudioConnection patchCord11(detune5, 0, envelope5, 0);
+AudioConnection patchCord12(detune6, 0, envelope6, 0);
+AudioConnection patchCord13(envelope1, 0, voiceMixA, 0);
+AudioConnection patchCord14(envelope2, 0, voiceMixA, 1);
+AudioConnection patchCord15(envelope3, 0, voiceMixA, 2);
+AudioConnection patchCord16(envelope4, 0, voiceMixA, 3);
+AudioConnection patchCord17(envelope5, 0, voiceMixB, 0);
+AudioConnection patchCord18(envelope6, 0, voiceMixB, 1);
+AudioConnection patchCord19(voiceMixA, 0, voiceMixMain, 0);
+AudioConnection patchCord20(voiceMixB, 0, voiceMixMain, 1);
+AudioConnection patchCord21(voiceMixMain, waveshape1);
+AudioConnection patchCord22(sine1, 0, filter1, 1);
+AudioConnection patchCord23(waveshape1, 0, filter1, 0);
+AudioConnection patchCord24(filter1, 0, amp1, 0);
+AudioConnection patchCord25(amp1, freeverb1);
+AudioConnection patchCord26(freeverb1, fft1024_1);
+AudioConnection patchCord27(freeverb1, 0, i2s1, 0);
+AudioConnection patchCord28(freeverb1, 0, i2s1, 1);
+AudioConnection patchCord29(freeverb1, 0, usb1, 0);
+AudioConnection patchCord30(freeverb1, 0, usb1, 1);
 AudioControlSGTL5000 sgtl5000_1; // xy=300.5,404
 // GUItool: end automatically generated code
+
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+#define OLED_ADDR 0x3D
+
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire1, OLED_RESET);
+
+void scanI2C()
+{
+  Serial.println("Scanning I2C bus...");
+  for (uint8_t addr = 0x08; addr < 0x78; ++addr)
+  {
+    Wire1.beginTransmission(addr);
+    if (Wire1.endTransmission() == 0)
+    {
+      Serial.print("I2C device found at 0x");
+      Serial.println(addr, HEX);
+    }
+  }
+}
 
 std::map<std::string, int> pots = {
     {"S1", A13},
@@ -81,15 +104,6 @@ std::map<std::string, int> pots = {
     {"Pot3", A15},
     {"Pot4", A14}};
 
-struct KeyDefinition
-{
-  const char *name;
-  int pin;
-  float frequency;
-};
-
-// Layout mapping using your exact pin choices
-// Frequencies are mapped to standard Equal Temperament
 KeyDefinition layout[] = {
     {"C", 2, 130.81f},
     {"C#", 3, 138.59f},
@@ -109,223 +123,97 @@ KeyDefinition layout[] = {
 
 constexpr size_t NUM_KEYS = sizeof(layout) / sizeof(layout[0]);
 constexpr float ADC_MAX = 4095.0f;
-constexpr int NUM_VOICES = 6;
 
-// Gentle soft-clipping transfer curve for waveshaper1
-float shaperCurve[17] = {
-    -1.00f, -0.92f, -0.82f, -0.70f, -0.56f, -0.40f, -0.24f, -0.08f,
-    0.00f,
-    0.08f, 0.24f, 0.40f, 0.56f, 0.70f, 0.82f, 0.92f, 1.00f};
-
-struct VoiceState
-{
-  bool active;
-  int keyIndex;
-  uint32_t stamp;
-};
-
-AudioSynthWaveform *oscillators[NUM_VOICES] = {
-    &waveform1, &waveform2, &waveform3, &waveform4, &waveform5, &waveform6};
-
-AudioEffectEnvelope *envelopes[NUM_VOICES] = {
-    &envelope1, &envelope2, &envelope3, &envelope4, &envelope5, &envelope6};
-
-VoiceState voices[NUM_VOICES] = {};
-bool prevKeyDown[NUM_KEYS] = {};
-int keyToVoice[NUM_KEYS] = {};
-uint32_t voiceStampCounter = 0;
-
-float readPotNorm(int pin)
-{
-  return static_cast<float>(analogRead(pin)) / ADC_MAX;
-}
-
-int midiNoteFromKeyIndex(int keyIndex)
-{
-  return 48 + keyIndex;
-}
-
-uint8_t scaleToMidiCC(float normalized)
-{
-  return static_cast<uint8_t>(constrain(normalized * 127.0f + 0.5f, 0.0f, 127.0f));
-}
-
-void sendMidiNote(int keyIndex, bool noteOn)
-{
-  const int note = midiNoteFromKeyIndex(keyIndex);
-  if (noteOn)
-  {
-    usbMIDI.sendNoteOn(note, MIDI_VELOCITY, MIDI_CHANNEL);
-  }
-  else
-  {
-    usbMIDI.sendNoteOff(note, 0, MIDI_CHANNEL);
-  }
-  usbMIDI.send_now();
-}
-
-void sendMidiCCIfChanged(uint8_t ccNumber, float normalized)
-{
-  const int index = ccNumber - 1;
-  const uint8_t value = scaleToMidiCC(normalized);
-  const MidiCCState &state = ccState[index];
-
-  if (!state.initialized || abs(static_cast<int>(value) - static_cast<int>(state.lastValue)) >= 2)
-  {
-    usbMIDI.sendControlChange(ccNumber, value, MIDI_CHANNEL);
-    usbMIDI.send_now();
-    ccState[index].initialized = true;
-    ccState[index].lastValue = value;
-  }
-}
-
-void startVoice(int voiceIndex, int keyIndex)
-{
-  const float freq = layout[keyIndex].frequency;
-  oscillators[voiceIndex]->frequency(freq);
-  envelopes[voiceIndex]->noteOn();
-  voices[voiceIndex].active = true;
-  voices[voiceIndex].keyIndex = keyIndex;
-  voices[voiceIndex].stamp = ++voiceStampCounter;
-  keyToVoice[keyIndex] = voiceIndex;
-  sendMidiNote(keyIndex, true);
-}
-
-void releaseVoiceForKey(int keyIndex)
-{
-  const int voiceIndex = keyToVoice[keyIndex];
-  if (voiceIndex < 0 || voiceIndex >= NUM_VOICES)
-  {
-    return;
-  }
-
-  envelopes[voiceIndex]->noteOff();
-  voices[voiceIndex].active = false;
-  voices[voiceIndex].keyIndex = -1;
-  keyToVoice[keyIndex] = -1;
-  sendMidiNote(keyIndex, false);
-}
-
-int allocateVoice()
-{
-  // Try free voice first
-  for (int i = 0; i < NUM_VOICES; ++i)
-  {
-    if (!voices[i].active)
-    {
-      return i;
-    }
-  }
-
-  // Voice steal: oldest active voice
-  int oldest = 0;
-  uint32_t oldestStamp = voices[0].stamp;
-  for (int i = 1; i < NUM_VOICES; ++i)
-  {
-    if (voices[i].stamp < oldestStamp)
-    {
-      oldestStamp = voices[i].stamp;
-      oldest = i;
-    }
-  }
-
-  const int stolenKey = voices[oldest].keyIndex;
-  if (stolenKey >= 0 && stolenKey < static_cast<int>(NUM_KEYS))
-  {
-    keyToVoice[stolenKey] = -1;
-  }
-
-  envelopes[oldest]->noteOff();
-  voices[oldest].active = false;
-  voices[oldest].keyIndex = -1;
-
-  return oldest;
-}
-
-// waveshape morphing example
-// Waveshape configuration
 const int TABLE_SIZE = 257;
 float activeTable[TABLE_SIZE];
 
-// Function to calculate and load the morphed lookup table
-void updateWaveshape(float morphParam)
+struct DisplayValueState
 {
-  // morphParam comes in as 0.0 to 1.0 from your pot
+  const char *name;
+  float lastValue;
+  bool initialized;
+};
 
-  // 1. Calculate a Pre-Gain factor.
-  // At pot = 0, gain is 1.0 (clean). At pot = 1, gain is 20.0 (heavy overdrive).
-  float preGain = 1.0f + (morphParam * 19.0f);
+DisplayValueState displayValues[] = {
+    {"S1", 0.0f, false},
+    {"S2", 0.0f, false},
+    {"S3", 0.0f, false},
+    {"S4", 0.0f, false},
+    {"P1", 0.0f, false},
+    {"P2", 0.0f, false},
+    {"P3", 0.0f, false},
+    {"P4", 0.0f, false},
+};
 
-  for (int i = 0; i < TABLE_SIZE; i++)
+void renderControlScreen(const char *name, float value)
+{
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(0, 0);
+  display.print("Last: ");
+  display.print(name);
+  display.print(" = ");
+  display.print(value, 2);
+
+  for (size_t i = 0; i < sizeof(displayValues) / sizeof(displayValues[0]); ++i)
   {
-    // Map index 'i' to the transfer function input range of [-1.0, 1.0]
-    float inputVal = ((float)i / (TABLE_SIZE - 1)) * 2.0f - 1.0f;
-
-    // 2. Multiply the input mapping by our gain factor to force saturation
-    float drivenInput = inputVal * preGain;
-
-    // 3. Apply soft clipping using tanh
-    // This squashes everything cleanly into a rich, overdriven curve
-    float saturatedValue = tanh(drivenInput);
-
-    // 4. CRITICAL: Normalize the volume output!
-    // Without this, pushing the gain makes it incredibly loud.
-    // Dividing by tanh(preGain) forces the maximum edge of the array to ALWAYS equal 1.0 or -1.0
-    activeTable[i] = saturatedValue / tanh(preGain);
+    int x = (i % 2) * 64;
+    int y = 18 + ((i / 2) * 12);
+    display.setCursor(x, y);
+    display.print(displayValues[i].name);
+    display.print(":");
+    display.print(displayValues[i].lastValue, 2);
   }
 
-  // Push the freshly calculated curve into the DSP block
-  waveshape1.shape(activeTable, TABLE_SIZE);
+  display.display();
 }
 
-// void updateWaveshape(float morphParam)
-// {
-//   // Let's create an extreme boost so even low signals clip
-//   // At morphParam = 1.0, this turns everything into a harsh square wave
-//   float gainBoost = 1.0 + (morphParam * 15.0); // Boost input volume up to 16x mentally
+void updateDisplayForChangedControls(float s1, float s2, float s3, float s4,
+                                     float pot1, float pot2, float pot3, float pot4)
+{
+  struct ControlSample
+  {
+    const char *name;
+    float value;
+  };
 
-//   for (int i = 0; i < TABLE_SIZE; i++)
-//   {
-//     // Map array index to [-1.0, 1.0] range
-//     float inputVal = ((float)i / (TABLE_SIZE - 1)) * 2.0 - 1.0;
+  ControlSample controls[] = {
+      {"S1", s1},
+      {"S2", s2},
+      {"S3", s3},
+      {"S4", s4},
+      {"P1", pot1},
+      {"P2", pot2},
+      {"P3", pot3},
+      {"P4", pot4},
+  };
 
-//     // Scale up the input mapping to simulate hitting a guitar amp hard
-//     float boostedInput = inputVal * gainBoost;
+  for (size_t i = 0; i < sizeof(controls) / sizeof(controls[0]); ++i)
+  {
+    const float delta = fabsf(controls[i].value - displayValues[i].lastValue);
+    if (!displayValues[i].initialized || delta > 0.01f)
+    {
+      displayValues[i].lastValue = controls[i].value;
+      displayValues[i].initialized = true;
+      renderControlScreen(controls[i].name, controls[i].value);
+      return;
+    }
+  }
+}
 
-//     // Hard clip the results rigidly to stay within safe [-1.0, 1.0] bounds
-//     if (boostedInput > 1.0f)
-//       boostedInput = 1.0f;
-//     if (boostedInput < -1.0f)
-//       boostedInput = -1.0f;
-
-//     activeTable[i] = boostedInput;
-//   }
-
-//   // Push the aggressively clipped table directly into the DSP hardware
-//   waveshape1.shape(activeTable, TABLE_SIZE);
-// }
-// void updateWaveshape(float morphParam)
-// {
-//   for (int i = 0; i < TABLE_SIZE; i++)
-//   {
-//     // Map index 'i' to an input range of [-1.0, 1.0]
-//     float inputVal = ((float)i / (TABLE_SIZE - 1)) * 2.0 - 1.0;
-
-//     // Target 1: Clean/Linear Bypass (y = x)
-//     float cleanShape = inputVal;
-
-//     // Target 2: Hard Saturated / Soft-Clipped Shape (using hyperbolic tangent)
-//     // We scale the input to push it into clipping, then normalize back to -1.0 to 1.0 range
-//     float drive = 3.0;
-//     float distortedShape = tanh(inputVal * drive) / tanh(drive);
-
-//     // Linearly interpolate (crossfade) between Clean and Distorted based on the pot
-//     activeTable[i] = (cleanShape * (1.0 - morphParam)) + (distortedShape * morphParam);
-//   }
-
-//   // Load the newly calculated table into the audio effect module
-//   waveshape1.shape(activeTable, TABLE_SIZE);
-// }
+void updateWaveshape(float morphParam)
+{
+  float preGain = 1.0f + (morphParam * 19.0f);
+  for (int i = 0; i < TABLE_SIZE; i++)
+  {
+    float inputVal = ((float)i / (TABLE_SIZE - 1)) * 2.0f - 1.0f;
+    float drivenInput = inputVal * preGain;
+    float saturatedValue = tanh(drivenInput);
+    activeTable[i] = saturatedValue / tanh(preGain);
+  }
+  waveshape1.shape(activeTable, TABLE_SIZE);
+}
 
 void setup()
 {
@@ -333,9 +221,43 @@ void setup()
   usbMIDI.begin();
   AudioMemory(120);
 
+  Wire1.begin();
+  scanI2C();
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR, false, false))
+  {
+    Serial.print("OLED init failed at 0x");
+    Serial.println(OLED_ADDR, HEX);
+    return;
+  }
+
+  Serial.println("OLED initialized");
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(0, 0);
+  display.println("Synth-101");
+  display.println("OLED OK");
+  display.display();
+
+  delay(250);
+  display.clearDisplay();
+  display.fillScreen(SSD1306_WHITE);
+  display.display();
+  delay(250);
+  display.clearDisplay();
+  display.fillRect(16, 16, 96, 32, SSD1306_WHITE);
+  display.display();
+  delay(250);
+  display.clearDisplay();
+  display.setTextSize(2);
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(18, 20);
+  display.println("OK");
+  display.display();
+
   sgtl5000_1.enable();
   sgtl5000_1.volume(0.45f);
-
   analogReadResolution(12);
 
   for (size_t i = 0; i < NUM_KEYS; i++)
@@ -350,9 +272,12 @@ void setup()
     voices[i].keyIndex = -1;
     voices[i].stamp = 0;
 
-    oscillators[i]->begin(WAVEFORM_SAWTOOTH);
-    oscillators[i]->amplitude(0.16f); // Summed across voices
-    oscillators[i]->frequency(220.0f);
+    oscillators[i]->begin(WAVEFORM_PULSE);
+    oscillators[i]->amplitude(0.22f);
+    oscillators[i]->pulseWidth(0.25f);
+    detuneOscillators[i]->begin(WAVEFORM_PULSE);
+    detuneOscillators[i]->amplitude(0.16f);
+    detuneOscillators[i]->pulseWidth(0.35f);
 
     envelopes[i]->attack(5.0f);
     envelopes[i]->decay(80.0f);
@@ -360,7 +285,6 @@ void setup()
     envelopes[i]->release(200.0f);
   }
 
-  // 4 + 2 sub-mixers
   for (int ch = 0; ch < 4; ++ch)
   {
     voiceMixA.gain(ch, 0.35f);
@@ -369,7 +293,7 @@ void setup()
   }
 
   sine1.frequency(5.0f);
-  sine1.amplitude(0.2f);
+  sine1.amplitude(0.1f);
 
   updateWaveshape(0.0);
 
@@ -378,24 +302,21 @@ void setup()
   filter1.octaveControl(4.0f);
 
   amp1.gain(0.90f);
-
   freeverb1.roomsize(0.35f);
   freeverb1.damping(0.25f);
 }
 
 void loop()
 {
+  float pot1 = readPotNorm(pots["Pot1"]);
+  float pot2 = readPotNorm(pots["Pot2"]);
+  float pot3 = readPotNorm(pots["Pot3"]);
+  float pot4 = readPotNorm(pots["Pot4"]);
 
-  // --- Read controls ---
-  float pot1 = readPotNorm(pots["Pot1"]); // Filter cutoff
-  float pot2 = readPotNorm(pots["Pot2"]); // Filter resonance
-  float pot3 = readPotNorm(pots["Pot3"]); // Reverb
-  float pot4 = readPotNorm(pots["Pot4"]); // FM depth
-
-  float s1 = readPotNorm(pots["S1"]); // Envelope attack
-  float s2 = readPotNorm(pots["S2"]); // Envelope decay
-  float s3 = readPotNorm(pots["S3"]); // Envelope sustain
-  float s4 = readPotNorm(pots["S4"]); // Envolope release
+  float s1 = readPotNorm(pots["S1"]);
+  float s2 = readPotNorm(pots["S2"]);
+  float s3 = readPotNorm(pots["S3"]);
+  float s4 = readPotNorm(pots["S4"]);
 
   sendMidiCCIfChanged(1, pot1);
   sendMidiCCIfChanged(2, pot2);
@@ -406,33 +327,40 @@ void loop()
   sendMidiCCIfChanged(7, s3);
   sendMidiCCIfChanged(8, s4);
 
-  // Real-time synth params
-  float cutoff = 120.0f + (pot1 * 7000.0f);
-  float resonance = 0.70f + (pot2 * 4.20f);
+  updateDisplayForChangedControls(s1, s2, s3, s4, pot1, pot2, pot3, pot4);
+
+  float cutoff = 220.0f + (pot1 * 4800.0f);
+  float resonance = 0.5f + (pot2 * 8.0f);
   float room = 0.05f + (pot3 * 0.90f);
-  // float lfoFreq = pot4 * 0.18f;
+  float octaveShift = octaveShiftFromSlider(s4);
 
-  // 2. Smooth the analog reading to eliminate zipper noise/crackles
+  static float lfoPhase = 0.0f;
+  float lfoValue = 0.0f;
 
-  // 3. Update the waveshape lookup table if it moves significantly
-  updateWaveshape(pot4);
-  // static float lastSentPot4 = -1.0;
-  // if (abs(pot4 - lastSentPot4) > 0.005)
-  // {
-  //   updateWaveshape(pot4);
-  //   lastSentPot4 = pot4;
-  // }
+  if (pot4 <= 0.01f)
+  {
+    lfoPhase = 0.0f;
+    lfoValue = 0.0f;
+    sine1.amplitude(0.0f);
+  }
+  else
+  {
+    float lfoSpeed = 0.10f + (pot4 * 4.0f);
+    lfoPhase += (2.0f * PI / 60.0f) * lfoSpeed;
+    lfoValue = sinf(lfoPhase);
+    sine1.frequency(lfoSpeed);
+    sine1.amplitude(0.04f);
+  }
 
   filter1.frequency(cutoff);
   filter1.resonance(resonance);
+  filter1.octaveControl(4.0f);
   freeverb1.roomsize(room);
-  // sgtl5000_1.volume(pot4 * 0.80f + 0.20f); // Volume control
-  // sine1.frequency(lfoFreq);
 
   float attackMs = 1.0f + (s1 * 1000.0f);
   float decayMs = 10.0f + (s2 * 1000.0f);
-  float sustainLevel = 0.05f + (s3 * 0.90f);
-  float releaseMs = 10.0f + (s4 * 1000.0f);
+  float sustainLevel = 0.05f + (s2 * 0.90f);
+  float releaseMs = 10.0f + (s3 * 1000.0f);
 
   for (int i = 0; i < NUM_VOICES; ++i)
   {
@@ -440,39 +368,42 @@ void loop()
     envelopes[i]->decay(decayMs);
     envelopes[i]->sustain(sustainLevel);
     envelopes[i]->release(releaseMs);
+
+    if (voices[i].active && voices[i].keyIndex >= 0)
+    {
+      const float freq = layout[voices[i].keyIndex].frequency * powf(2.0f, octaveShift);
+      const float pulseA = constrain(0.25f + (lfoValue * 0.08f), 0.18f, 0.32f);
+      const float pulseB = constrain(0.35f + (lfoValue * 0.07f), 0.28f, 0.42f);
+      const float detuneRatio = 1.0f + (0.002f * (1.0f + pot4 * 8.0f));
+
+      oscillators[i]->frequency(freq);
+      oscillators[i]->pulseWidth(pulseA);
+
+      detuneOscillators[i]->frequency(freq * detuneRatio);
+      detuneOscillators[i]->pulseWidth(pulseB);
+    }
   }
 
-  // --- Keyboard scan: edge-based polyphony ---
   bool keyDown[NUM_KEYS] = {};
   for (size_t k = 0; k < NUM_KEYS; ++k)
   {
     keyDown[k] = (digitalRead(layout[k].pin) == LOW);
 
-    // key press
     if (keyDown[k] && !prevKeyDown[k])
     {
       int voiceIndex = allocateVoice();
-      startVoice(voiceIndex, static_cast<int>(k));
+      startVoice(voiceIndex, static_cast<int>(k), octaveShift, pot4);
+      sendMidiNote(static_cast<int>(k), true);
     }
 
-    // key release
     if (!keyDown[k] && prevKeyDown[k])
     {
       releaseVoiceForKey(static_cast<int>(k));
+      sendMidiNote(static_cast<int>(k), false);
     }
 
     prevKeyDown[k] = keyDown[k];
   }
-
-  // --- Send MIDI CC for knobs/sliders ---
-  sendMidiCCIfChanged(1, readPotNorm(pots["Pot1"])); // CC 1 for Pot1
-  sendMidiCCIfChanged(2, readPotNorm(pots["Pot2"])); // CC 2 for Pot2
-  sendMidiCCIfChanged(3, readPotNorm(pots["Pot3"])); // CC 3 for Pot3
-  sendMidiCCIfChanged(4, readPotNorm(pots["Pot4"])); // CC 4 for Pot4
-  sendMidiCCIfChanged(5, readPotNorm(pots["S1"]));   // CC 5 for S1
-  sendMidiCCIfChanged(6, readPotNorm(pots["S2"]));   // CC 6 for S2
-  sendMidiCCIfChanged(7, readPotNorm(pots["S3"]));   // CC 7 for S3
-  sendMidiCCIfChanged(8, readPotNorm(pots["S4"]));   // CC 8 for S4
 
   delay(2);
 }

@@ -1,0 +1,69 @@
+#pragma once
+
+#include <Arduino.h>
+#include <Audio.h>
+
+constexpr int MIDI_CHANNEL = 1;
+constexpr int MIDI_VELOCITY = 100;
+constexpr int NUM_MIDI_CCS = 8;
+constexpr int NUM_VOICES = 6;
+constexpr int MAX_KEYS = 32;
+
+struct KeyDefinition
+{
+  const char *name;
+  int pin;
+  float frequency;
+};
+
+struct MidiCCState
+{
+  bool initialized;
+  uint8_t lastValue;
+};
+
+struct VoiceState
+{
+  bool active;
+  int keyIndex;
+  uint32_t stamp;
+};
+
+extern KeyDefinition layout[];
+extern MidiCCState ccState[NUM_MIDI_CCS];
+extern VoiceState voices[NUM_VOICES];
+extern bool prevKeyDown[MAX_KEYS];
+extern int keyToVoice[MAX_KEYS];
+extern uint32_t voiceStampCounter;
+
+extern AudioSynthWaveform waveform1;
+extern AudioSynthWaveform waveform2;
+extern AudioSynthWaveform waveform3;
+extern AudioSynthWaveform waveform4;
+extern AudioSynthWaveform waveform5;
+extern AudioSynthWaveform waveform6;
+extern AudioSynthWaveform detune1;
+extern AudioSynthWaveform detune2;
+extern AudioSynthWaveform detune3;
+extern AudioSynthWaveform detune4;
+extern AudioSynthWaveform detune5;
+extern AudioSynthWaveform detune6;
+extern AudioEffectEnvelope envelope1;
+extern AudioEffectEnvelope envelope2;
+extern AudioEffectEnvelope envelope3;
+extern AudioEffectEnvelope envelope4;
+extern AudioEffectEnvelope envelope5;
+extern AudioEffectEnvelope envelope6;
+extern AudioSynthWaveform *oscillators[NUM_VOICES];
+extern AudioSynthWaveform *detuneOscillators[NUM_VOICES];
+extern AudioEffectEnvelope *envelopes[NUM_VOICES];
+
+float readPotNorm(int pin);
+float octaveShiftFromSlider(float sliderNorm);
+int midiNoteFromKeyIndex(int keyIndex);
+uint8_t scaleToMidiCC(float normalized);
+void sendMidiNote(int keyIndex, bool noteOn);
+void sendMidiCCIfChanged(uint8_t ccNumber, float normalized);
+void startVoice(int voiceIndex, int keyIndex, float octaveShift, float detuneDepth);
+void releaseVoiceForKey(int keyIndex);
+int allocateVoice();
