@@ -36,7 +36,9 @@ AudioSynthWaveformSine sine1;     // xy=545,436
 AudioEffectWaveshaper waveshape1; // xy=546,273
 AudioFilterStateVariable filter1; // xy=712,339
 AudioAmplifier amp1;              // xy=873,298
+AudioAmplifier reverbSend;        // level into the reverb, see reverbSendGain()
 AudioEffectFreeverb freeverb1;    // xy=904,158
+AudioMixer4 outMix;               // ch0 dry, ch1 reverb
 AudioAnalyzeFFT1024 fft1024_1;    // xy=1073,344
 AudioOutputI2S i2s1;              // xy=1239,171
 AudioOutputUSB usb1;              // xy=1239,235
@@ -64,14 +66,17 @@ AudioConnection patchCord21(voiceMixMain, waveshape1);
 AudioConnection patchCord22(sine1, 0, filter1, 1);
 AudioConnection patchCord23(waveshape1, 0, filter1, 0);
 AudioConnection patchCord24(filter1, 0, amp1, 0);
-AudioConnection patchCord25(amp1, freeverb1);
-AudioConnection patchCord26(freeverb1, fft1024_1);
-AudioConnection patchCord27(freeverb1, 0, i2s1, 0);
-AudioConnection patchCord28(freeverb1, 0, i2s1, 1);
-AudioConnection patchCord29(freeverb1, 0, usb1, 0);
-AudioConnection patchCord30(freeverb1, 0, usb1, 1);
+AudioConnection patchCord25(amp1, reverbSend);
+AudioConnection patchCord26(reverbSend, freeverb1);
+AudioConnection patchCord27(amp1, 0, outMix, 0);
+AudioConnection patchCord28(freeverb1, 0, outMix, 1);
+AudioConnection patchCord29(outMix, fft1024_1);
+AudioConnection patchCord30(outMix, 0, i2s1, 0);
+AudioConnection patchCord31(outMix, 0, i2s1, 1);
+AudioConnection patchCord32(outMix, 0, usb1, 0);
+AudioConnection patchCord33(outMix, 0, usb1, 1);
 AudioRecordQueue scopeQueue;
-AudioConnection patchCord31(freeverb1, 0, scopeQueue, 0);
+AudioConnection patchCord34(outMix, 0, scopeQueue, 0);
 AudioControlSGTL5000 sgtl5000_1; // xy=300.5,404
 // GUItool: end automatically generated code
 
@@ -260,6 +265,25 @@ int updateChangedControls(float s1, float s2, float s3, float s4,
   return changedIndex;
 }
 
+// Freeverb's comb filters ring louder as room size (feedback) goes up, and with several notes
+// held they saturate inside the effect and crackle. Scale the send into the reverb by the combs'
+// power gain so the level stays roughly constant across the room-size range.
+constexpr float REVERB_SEND_GAIN = 1.0f;
+constexpr float REVERB_MIN_ROOM = 0.05f;
+
+float reverbCombFeedback(float room)
+{
+  // Mirrors AudioEffectFreeverb::roomsize().
+  return (constrain(room, 0.0f, 1.0f) * 9175.04f + 22937.0f) / 32768.0f;
+}
+
+float reverbSendGain(float room)
+{
+  const float g = reverbCombFeedback(room);
+  const float g0 = reverbCombFeedback(REVERB_MIN_ROOM);
+  return REVERB_SEND_GAIN * sqrtf((1.0f - g * g) / (1.0f - g0 * g0));
+}
+
 void updateWaveshape(float morphParam)
 {
   float preGain = 1.0f + (morphParam * 19.0f);
@@ -350,7 +374,8 @@ void setup()
   filter1.octaveControl(4.0f);
 
   amp1.gain(0.90f);
-  freeverb1.roomsize(0.35f);
+  reverbSend.gain(0.0f);
+  freeverb1.roomsize(REVERB_MIN_ROOM);
   freeverb1.damping(0.25f);
 }
 
@@ -377,7 +402,9 @@ void loop()
 
   float cutoff = 220.0f + (pot1 * 4800.0f);
   float resonance = 0.5f + (pot2 * 8.0f);
-  float room = 0.05f + (pot3 * 0.90f);
+  // Bottom of the pot is fully dry; above that, P3 raises both room size and wet level.
+  float reverbMix = (pot3 <= 0.01f) ? 0.0f : pot3;
+  float room = REVERB_MIN_ROOM + (reverbMix * 0.90f);
   float octaveShift = octaveShiftFromSlider(s4);
 
   static float lfoPhase = 0.0f;
@@ -403,6 +430,9 @@ void loop()
   filter1.resonance(resonance);
   filter1.octaveControl(4.0f);
   freeverb1.roomsize(room);
+  reverbSend.gain(reverbMix > 0.0f ? reverbSendGain(room) : 0.0f);
+  outMix.gain(0, 1.0f - (0.5f * reverbMix));
+  outMix.gain(1, reverbMix);
 
   float attackMs = 1.0f + (s1 * 1000.0f);
   float decayMs = 10.0f + (s2 * 1000.0f);
@@ -413,7 +443,7 @@ void loop()
   const bool waveChanged = pollEncoder();
   const int changedControl = updateChangedControls(s1, s2, s3, s4, pot1, pot2, pot3, pot4);
   const ControlReadouts readouts = {attackMs, decayMs, sustainLevel, releaseMs, octaveShift,
-                                    cutoff, resonance, room, lfoSpeed};
+                                    cutoff, resonance, reverbMix, lfoSpeed};
   const WaveCombo &combo = waveCombos[waveComboIndex];
   const WaveReadout wave = {waveShapes[combo.primary].name, waveShapes[combo.primary].type,
                             waveShapes[combo.detune].name, waveShapes[combo.detune].type};

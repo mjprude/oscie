@@ -12,7 +12,7 @@ struct ControlReadouts
   float octaveShift;
   float cutoffHz;
   float resonance;
-  float reverbRoom;
+  float reverbMix; // 0 when the reverb is bypassed
   float lfoHz; // 0 when the LFO is off
 };
 

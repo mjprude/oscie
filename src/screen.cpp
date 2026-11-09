@@ -87,7 +87,15 @@ void renderControlScreen(const ControlReadouts &r, const WaveReadout &wave)
 
   printReadout(R, 12, "Cut", r.cutoffHz, 0, "Hz");
   printReadout(R, 22, "Res", r.resonance, 2, "");
-  printReadout(R, 32, "Rvb", r.reverbRoom, 2, "");
+  if (r.reverbMix > 0.0f)
+  {
+    printReadout(R, 32, "Rvb", r.reverbMix * 100.0f, 0, "%");
+  }
+  else
+  {
+    display.setCursor(R, 32);
+    display.print("Rvb:off");
+  }
   if (r.lfoHz > 0.0f)
   {
     printReadout(R, 42, "LFO", r.lfoHz, 2, "Hz");
@@ -153,7 +161,14 @@ void renderOverlay(int control, const ControlReadouts &r)
     formatValue(value, sizeof(value), r.resonance, 2, "");
     break;
   case 6:
-    formatValue(value, sizeof(value), r.reverbRoom, 2, "");
+    if (r.reverbMix > 0.0f)
+    {
+      formatValue(value, sizeof(value), r.reverbMix * 100.0f, 0, "%");
+    }
+    else
+    {
+      snprintf(value, sizeof(value), "off");
+    }
     break;
   case 7:
     if (r.lfoHz > 0.0f)
