@@ -134,25 +134,23 @@ void applyWaveCombo(int comboIndex)
   }
 }
 
-// Returns true if the encoder moved and the wave combo changed.
-bool pollEncoder()
+int wrapIndex(int index, int count)
+{
+  return (index % count + count) % count;
+}
+
+// Returns how many detents the encoder has turned since the last call.
+int32_t pollEncoder()
 {
   if (!encoderReady)
   {
-    return false;
+    return 0;
   }
 
   const int32_t position = encoder.getEncoderPosition();
   const int32_t delta = position - lastEncoderPosition;
-  if (delta == 0)
-  {
-    return false;
-  }
-
   lastEncoderPosition = position;
-  waveComboIndex = ((waveComboIndex + delta) % NUM_WAVE_COMBOS + NUM_WAVE_COMBOS) % NUM_WAVE_COMBOS;
-  applyWaveCombo(waveComboIndex);
-  return true;
+  return delta;
 }
 
 enum class ButtonEvent
@@ -274,6 +272,112 @@ int updateChangedControls(const float controls[NUM_CONTROLS])
     }
   }
   return changedIndex;
+}
+
+// Assigning a knob: hold the encoder button and move a knob to pick it, then turn the encoder
+// to choose its param and tap to confirm. The picked knob changes nothing until then.
+enum class AssignState
+{
+  Idle,
+  Holding,   // button down, waiting for a knob to move
+  Selecting, // knob picked, encoder chooses its param
+};
+
+constexpr uint32_t ASSIGN_HOLD_MS = 300;      // a press longer than this is a hold, not a tap
+constexpr uint32_t ASSIGN_TIMEOUT_MS = 10000; // Selecting cancels after this long without input
+
+AssignState assignState = AssignState::Idle;
+int assignControl = SCREEN_CONTROL_NONE;
+int assignParam = 0;
+bool assignHoldReleased = false; // the release that ends the picking hold doesn't confirm
+uint32_t assignChangedMs = 0;   // when the button went down (Holding) or the last input (Selecting)
+
+// Returns true if the button was tapped and the screen should toggle.
+bool updateAssign(ButtonEvent button, int32_t encoderDelta, int changedControl)
+{
+  const uint32_t now = millis();
+  switch (assignState)
+  {
+  case AssignState::Idle:
+    if (button == ButtonEvent::Pressed)
+    {
+      assignState = AssignState::Holding;
+      assignChangedMs = now;
+    }
+    return false;
+
+  case AssignState::Holding:
+    if (changedControl != SCREEN_CONTROL_NONE)
+    {
+      assignState = AssignState::Selecting;
+      assignControl = changedControl;
+      assignParam = controlParam[changedControl];
+      assignHoldReleased = false;
+      assignChangedMs = now;
+    }
+    else if (button == ButtonEvent::Released)
+    {
+      assignState = AssignState::Idle;
+      return now - assignChangedMs < ASSIGN_HOLD_MS;
+    }
+    return false;
+
+  case AssignState::Selecting:
+    if (encoderDelta != 0)
+    {
+      assignParam = wrapIndex(assignParam + encoderDelta, NUM_PARAMS);
+      assignChangedMs = now;
+    }
+
+    if (button == ButtonEvent::Released && assignHoldReleased)
+    {
+      controlParam[assignControl] = assignParam;
+      assignState = AssignState::Idle;
+    }
+    else if (button != ButtonEvent::None)
+    {
+      assignHoldReleased = assignHoldReleased || button == ButtonEvent::Released;
+      assignChangedMs = now;
+    }
+    else if (now - assignChangedMs >= ASSIGN_TIMEOUT_MS)
+    {
+      assignState = AssignState::Idle;
+    }
+    return false;
+  }
+  return false;
+}
+
+// While holding, no knob changes anything (the first one to move gets picked); while selecting,
+// only the picked knob is held back.
+bool controlDrivesParam(int control)
+{
+  switch (assignState)
+  {
+  case AssignState::Holding:
+    return false;
+  case AssignState::Selecting:
+    return control != assignControl;
+  default:
+    return true;
+  }
+}
+
+AssignReadout assignReadout()
+{
+  AssignReadout readout = {false, nullptr, 0, false};
+  if (assignState == AssignState::Holding)
+  {
+    readout.active = millis() - assignChangedMs >= ASSIGN_HOLD_MS;
+  }
+  else if (assignState == AssignState::Selecting)
+  {
+    readout.active = true;
+    readout.controlName = controlDefs[assignControl].name;
+    readout.param = assignParam;
+    readout.isCurrent = (assignParam == controlParam[assignControl]);
+  }
+  return readout;
 }
 
 // Freeverb's comb filters ring louder as room size (feedback) goes up, and with several notes
@@ -398,7 +502,28 @@ void loop()
   {
     controls[i] = readPotNorm(controlDefs[i].pin);
     sendMidiCCIfChanged(controlDefs[i].midiCC, controls[i]);
-    paramValues[controlParam[i]] = controls[i];
+  }
+
+  const ButtonEvent button = pollEncoderButton();
+  const int32_t encoderDelta = pollEncoder();
+  const int changedControl = updateChangedControls(controls);
+  const bool toggleScreen = updateAssign(button, encoderDelta, changedControl);
+
+  // Outside assign mode the encoder cycles the wave combo.
+  bool waveChanged = false;
+  if (assignState == AssignState::Idle && encoderDelta != 0)
+  {
+    waveComboIndex = wrapIndex(waveComboIndex + encoderDelta, NUM_WAVE_COMBOS);
+    applyWaveCombo(waveComboIndex);
+    waveChanged = true;
+  }
+
+  for (int i = 0; i < NUM_CONTROLS; ++i)
+  {
+    if (controlDrivesParam(i))
+    {
+      paramValues[controlParam[i]] = controls[i];
+    }
   }
 
   float cutoff = cutoffHzFromParam(paramValues[PARAM_CUTOFF]);
@@ -440,15 +565,10 @@ void loop()
   float sustainLevel = sustainLevelFromParam(paramValues[PARAM_SUSTAIN]);
   float releaseMs = releaseMsFromParam(paramValues[PARAM_RELEASE]);
 
-  // The screen toggles on release, so a press can later start a hold without also toggling.
-  const ButtonEvent button = pollEncoderButton();
-  const bool toggleScreen = (button == ButtonEvent::Released);
-  const bool waveChanged = pollEncoder();
-  const int changedControl = updateChangedControls(controls);
   const WaveCombo &combo = waveCombos[waveComboIndex];
   const WaveReadout wave = {waveShapes[combo.primary].name, waveShapes[combo.primary].type,
                             waveShapes[combo.detune].name, waveShapes[combo.detune].type};
-  screenUpdate(toggleScreen, waveChanged ? SCREEN_CONTROL_WAVE : changedControl, wave);
+  screenUpdate(toggleScreen, waveChanged ? SCREEN_CONTROL_WAVE : changedControl, wave, assignReadout());
 
   for (int i = 0; i < NUM_VOICES; ++i)
   {

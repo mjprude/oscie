@@ -107,6 +107,35 @@ void renderOverlay(int control)
   display.display();
 }
 
+void renderAssign(const AssignReadout &assign)
+{
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+
+  if (assign.controlName == nullptr)
+  {
+    printCentered("Assign", 12, 2);
+    printCentered("move a knob", 40, 1);
+  }
+  else
+  {
+    char title[24];
+    snprintf(title, sizeof(title), "%s ->", assign.controlName);
+    printCentered(title, 0, 1);
+    printCentered(paramDefs[assign.param].name, 16, 2);
+
+    char value[16];
+    paramDefs[assign.param].format(value, sizeof(value), paramValues[assign.param]);
+    printCentered(value, 36, 2);
+    if (assign.isCurrent)
+    {
+      printCentered("(current)", 56, 1);
+    }
+  }
+
+  display.display();
+}
+
 // Must run every loop while the queue is recording, or it runs out of audio memory.
 void drainScopeQueue()
 {
@@ -258,7 +287,7 @@ bool screenBegin()
   return true;
 }
 
-void screenUpdate(bool toggleMode, int changedControl, const WaveReadout &wave)
+void screenUpdate(bool toggleMode, int changedControl, const WaveReadout &wave, const AssignReadout &assign)
 {
   if (!screenReady)
   {
@@ -270,16 +299,38 @@ void screenUpdate(bool toggleMode, int changedControl, const WaveReadout &wave)
     toggleScreenMode();
   }
 
+  if (screenMode == ScreenMode::Scope)
+  {
+    drainScopeQueue();
+  }
+
+  // Redraw the assign screen only when it changes; a full frame takes a while over I2C.
+  static bool wasAssigning = false;
+  static AssignReadout lastAssign = {};
+  if (assign.active)
+  {
+    if (!wasAssigning || assign.controlName != lastAssign.controlName ||
+        assign.param != lastAssign.param || assign.isCurrent != lastAssign.isCurrent)
+    {
+      renderAssign(assign);
+    }
+    wasAssigning = true;
+    lastAssign = assign;
+    overlayControl = SCREEN_CONTROL_NONE;
+    return;
+  }
+
+  const bool redraw = toggleMode || wasAssigning;
+  wasAssigning = false;
+
   if (screenMode == ScreenMode::Controls)
   {
-    if (toggleMode || changedControl != SCREEN_CONTROL_NONE)
+    if (redraw || changedControl != SCREEN_CONTROL_NONE)
     {
       renderControlScreen(wave);
     }
     return;
   }
-
-  drainScopeQueue();
 
   // Wave changes show up in the eyes, so only the pots and sliders take over the screen.
   if (changedControl != SCREEN_CONTROL_NONE && changedControl != SCREEN_CONTROL_WAVE)
@@ -293,7 +344,7 @@ void screenUpdate(bool toggleMode, int changedControl, const WaveReadout &wave)
     overlayControl = SCREEN_CONTROL_NONE;
   }
 
-  if (overlayControl == SCREEN_CONTROL_NONE && (toggleMode || millis() - lastScopeFrameMs >= SCOPE_FRAME_MS))
+  if (overlayControl == SCREEN_CONTROL_NONE && (redraw || millis() - lastScopeFrameMs >= SCOPE_FRAME_MS))
   {
     renderFace(wave);
     lastScopeFrameMs = millis();
