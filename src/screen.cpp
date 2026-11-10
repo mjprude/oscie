@@ -95,7 +95,17 @@ void printCentered(const char *text, int y, uint8_t size)
   display.print(text);
 }
 
-void renderOverlay(int control)
+// Arrow pointing up (direction 1) or down (-1), centered on (x, y).
+void drawArrow(int x, int y, int direction)
+{
+  const int tip = y - direction * 8;
+  const int base = y + direction * 8;
+  display.fillTriangle(x - 8, base, x + 8, base, x, tip, SSD1306_WHITE);
+}
+
+// The param's name and value. While the knob hasn't picked up the value yet, arrows on either
+// side of the value show which way to move it.
+void renderOverlay(int control, int pickupHint)
 {
   char value[16];
   formatControl(value, sizeof(value), control);
@@ -103,7 +113,16 @@ void renderOverlay(int control)
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
   printCentered(paramDefs[controlParam[control]].name, 4, 2);
-  printCentered(value, 32, 3);
+  if (pickupHint == 0)
+  {
+    printCentered(value, 32, 3);
+  }
+  else
+  {
+    printCentered(value, 34, 2);
+    drawArrow(14, 41, pickupHint);
+    drawArrow(SCREEN_WIDTH - 14, 41, pickupHint);
+  }
   display.display();
 }
 
@@ -316,7 +335,8 @@ bool screenBegin()
   return true;
 }
 
-void screenUpdate(bool toggleMode, int changedControl, const WaveReadout &wave, const AssignReadout &assign)
+void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const WaveReadout &wave,
+                  const AssignReadout &assign)
 {
   if (!screenReady)
   {
@@ -365,7 +385,7 @@ void screenUpdate(bool toggleMode, int changedControl, const WaveReadout &wave, 
   {
     overlayControl = changedControl;
     overlayChangedMs = millis();
-    renderOverlay(overlayControl);
+    renderOverlay(overlayControl, pickupHint);
   }
   else if (overlayControl != SCREEN_CONTROL_NONE && millis() - overlayChangedMs >= OVERLAY_HOLD_MS)
   {

@@ -27,5 +27,7 @@ constexpr int SCREEN_CONTROL_WAVE = 8;
 bool screenBegin();
 
 // Call every loop. toggleMode switches between the face (scope) and the controls list.
-// While assign.active, the assign screen takes over in either mode.
-void screenUpdate(bool toggleMode, int changedControl, const WaveReadout &wave, const AssignReadout &assign);
+// pickupHint is which way changedControl has to move to reach its param's value: 1 up, -1 down,
+// 0 if it's already driving the param. While assign.active, the assign screen takes over in either mode.
+void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const WaveReadout &wave,
+                  const AssignReadout &assign);

@@ -297,6 +297,16 @@ void updateParamFromControl(int control, float reading)
   paramValues[param] = reading;
 }
 
+// Which way control has to move to pick up its param: 1 up, -1 down, 0 if it already has.
+int pickupHint(int control, float reading)
+{
+  if (control < 0 || control >= NUM_CONTROLS || controlPickedUp[control])
+  {
+    return 0;
+  }
+  return paramValues[controlParam[control]] > reading ? 1 : -1;
+}
+
 // Assigning a knob: hold the encoder button and move a knob to pick it, then turn the encoder
 // to choose its param and tap to confirm. The picked knob changes nothing until then. Params
 // another knob already drives are skipped.
@@ -610,7 +620,8 @@ void loop()
   const WaveCombo &combo = waveCombos[waveComboIndex];
   const WaveReadout wave = {waveShapes[combo.primary].name, waveShapes[combo.primary].type,
                             waveShapes[combo.detune].name, waveShapes[combo.detune].type};
-  screenUpdate(toggleScreen, waveChanged ? SCREEN_CONTROL_WAVE : changedControl, wave, assignReadout());
+  const int hint = pickupHint(changedControl, changedControl >= 0 ? controls[changedControl] : 0.0f);
+  screenUpdate(toggleScreen, waveChanged ? SCREEN_CONTROL_WAVE : changedControl, hint, wave, assignReadout());
 
   for (int i = 0; i < NUM_VOICES; ++i)
   {
