@@ -70,6 +70,18 @@ float detuneRatioFromParam(float value)
   return powf(2.0f, (value * 100.0f) / 1200.0f);
 }
 
+// Crossfade between the oscillators, so the pair never peaks above one oscillator at full level.
+float osc2LevelFromParam(float value)
+{
+  return value;
+}
+
+// -19 to +19 semitones.
+int osc2SemitonesFromParam(float value)
+{
+  return static_cast<int>(lroundf(value * 2.0f * OSC2_TUNE_RANGE)) - OSC2_TUNE_RANGE;
+}
+
 // -48dB to 0dB across the knob, with mute at the very bottom.
 int dacVolumeStepFromParam(float value)
 {
@@ -166,6 +178,29 @@ void formatVolume(char *buf, size_t len, float value)
   formatValue(buf, len, -0.5f * (DAC_VOLUME_MAX_STEP - step), 1, "dB");
 }
 
+void formatOscMix(char *buf, size_t len, float value)
+{
+  const int osc2 = static_cast<int>(lroundf(osc2LevelFromParam(value) * 100.0f));
+  snprintf(buf, len, "%d/%d", 100 - osc2, osc2);
+}
+
+// Interval names by semitone, up to an octave and a fifth.
+const char *const intervalNames[OSC2_TUNE_RANGE + 1] = {
+    "Unison", "m2", "M2", "m3", "M3", "P4", "TT", "P5", "m6", "M6", "m7", "M7", "Oct",
+    "m9", "M9", "m10", "M10", "P11", "A11", "P12"};
+
+// "+P5" for a fifth up, "-P5" for a fifth down.
+void formatOsc2Tune(char *buf, size_t len, float value)
+{
+  const int semitones = osc2SemitonesFromParam(value);
+  if (semitones == 0)
+  {
+    snprintf(buf, len, "%s", intervalNames[0]);
+    return;
+  }
+  snprintf(buf, len, "%c%s", semitones > 0 ? '+' : '-', intervalNames[abs(semitones)]);
+}
+
 // Defaults match the startup values the synth used before params existed.
 const ParamDef paramDefs[NUM_PARAMS] = {
     {"Attack", "Atk", 0.004f, formatAttack},       // 5ms
@@ -178,6 +213,8 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Reverb", "Rvb", 0.0f, formatReverb},         // off
     {"LFO Rate", "LFO", 0.0f, formatLfoRate},      // off
     {"Detune", "Det", 0.03f, formatDetune},   // 3 cents, a slow beat
+    {"Osc Mix", "Mix", 0.4f, formatOscMix},   // 60/40, the balance before this was a param
+    {"Osc 2 Tune", "Tun", 0.5f, formatOsc2Tune}, // unison
     {"Volume", "Vol", 0.792f, formatVolume},  // -10dB
 };
 

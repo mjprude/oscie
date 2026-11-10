@@ -71,7 +71,7 @@ void sendMidiCCIfChanged(uint8_t ccNumber, float normalized)
   }
 }
 
-void startVoice(int voiceIndex, int keyIndex, float octaveShift, float detuneDepth)
+void startVoice(int voiceIndex, int keyIndex, float octaveShift, float osc2Ratio)
 {
   if (voiceIndex < 0 || voiceIndex >= NUM_VOICES || keyIndex < 0 || keyIndex >= static_cast<int>(MAX_KEYS))
   {
@@ -79,16 +79,12 @@ void startVoice(int voiceIndex, int keyIndex, float octaveShift, float detuneDep
   }
 
   const float baseFreq = layout[keyIndex].frequency * powf(2.0f, octaveShift);
-  const float detuneRatio = 1.0f + (detuneDepth * 0.04f);
 
   oscillators[voiceIndex]->frequency(baseFreq);
   oscillators[voiceIndex]->amplitude(0.24f);
   oscillators[voiceIndex]->phase(0.0f);
 
-  if (detuneRatio != 1.0f)
-  {
-    detuneOscillators[voiceIndex]->frequency(baseFreq * detuneRatio);
-  }
+  detuneOscillators[voiceIndex]->frequency(baseFreq * osc2Ratio);
 
   envelopes[voiceIndex]->noteOn();
   voices[voiceIndex].active = true;

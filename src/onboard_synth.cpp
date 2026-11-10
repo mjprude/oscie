@@ -463,6 +463,21 @@ float reverbSendGain(float room)
   return REVERB_SEND_GAIN * sqrtf((1.0f - g * g) / (1.0f - g0 * g0));
 }
 
+AudioMixer4 *const oscMixes[] = {&oscMix1, &oscMix2, &oscMix3, &oscMix4, &oscMix5, &oscMix6};
+
+// Osc 2 Tune in semitones, with hysteresis so a knob resting on a boundary doesn't flip between
+// two pitches. The screen rounds plainly, so right at a boundary it can be one off.
+int osc2Semitones(float value)
+{
+  static int current = 0;
+  const float target = value * 2.0f * OSC2_TUNE_RANGE - OSC2_TUNE_RANGE;
+  if (fabsf(target - current) > 0.6f)
+  {
+    current = osc2SemitonesFromParam(value);
+  }
+  return current;
+}
+
 void updateWaveshape(float morphParam)
 {
   float preGain = 1.0f + (morphParam * 19.0f);
@@ -528,7 +543,7 @@ void setup()
     oscillators[i]->amplitude(0.22f);
     oscillators[i]->pulseWidth(0.25f);
     detuneOscillators[i]->begin(WAVEFORM_PULSE);
-    detuneOscillators[i]->amplitude(0.16f);
+    detuneOscillators[i]->amplitude(0.24f); // matches the primary; Osc Mix balances them
     detuneOscillators[i]->pulseWidth(0.35f);
 
     envelopes[i]->attack(5.0f);
@@ -538,14 +553,6 @@ void setup()
   }
 
   applyWaveCombo(waveComboIndex);
-
-  // Sum the oscillator pair at the level the primary alone used to play at.
-  AudioMixer4 *oscMixes[] = {&oscMix1, &oscMix2, &oscMix3, &oscMix4, &oscMix5, &oscMix6};
-  for (AudioMixer4 *mix : oscMixes)
-  {
-    mix->gain(0, 0.6f);
-    mix->gain(1, 0.6f);
-  }
 
   for (int ch = 0; ch < 4; ++ch)
   {
@@ -606,8 +613,15 @@ void loop()
   float reverbMix = reverbMixFromParam(paramValues[PARAM_REVERB]);
   float room = REVERB_MIN_ROOM + (reverbMix * 0.90f);
   float octaveShift = octaveShiftFromSlider(paramValues[PARAM_OCTAVE]);
-  float detuneDepth = paramValues[PARAM_DETUNE];
-  float detuneRatio = detuneRatioFromParam(detuneDepth);
+  float osc2Ratio = powf(2.0f, osc2Semitones(paramValues[PARAM_OSC2_TUNE]) / 12.0f) *
+                    detuneRatioFromParam(paramValues[PARAM_DETUNE]);
+
+  const float osc2Level = osc2LevelFromParam(paramValues[PARAM_OSC_MIX]);
+  for (AudioMixer4 *mix : oscMixes)
+  {
+    mix->gain(0, 1.0f - osc2Level);
+    mix->gain(1, osc2Level);
+  }
 
   static float lfoPhase = 0.0f;
   float lfoValue = 0.0f;
@@ -671,7 +685,7 @@ void loop()
       oscillators[i]->frequency(freq);
       oscillators[i]->pulseWidth(pulseA);
 
-      detuneOscillators[i]->frequency(freq * detuneRatio);
+      detuneOscillators[i]->frequency(freq * osc2Ratio);
       detuneOscillators[i]->pulseWidth(pulseB);
     }
   }
@@ -684,7 +698,7 @@ void loop()
     if (keyDown[k] && !prevKeyDown[k])
     {
       int voiceIndex = allocateVoice();
-      startVoice(voiceIndex, static_cast<int>(k), octaveShift, detuneDepth);
+      startVoice(voiceIndex, static_cast<int>(k), octaveShift, osc2Ratio);
       sendMidiNote(static_cast<int>(k), true);
     }
 

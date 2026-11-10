@@ -64,6 +64,7 @@ int midiNoteFromKeyIndex(int keyIndex);
 uint8_t scaleToMidiCC(float normalized);
 void sendMidiNote(int keyIndex, bool noteOn);
 void sendMidiCCIfChanged(uint8_t ccNumber, float normalized);
-void startVoice(int voiceIndex, int keyIndex, float octaveShift, float detuneDepth);
+// osc2Ratio is the second oscillator's pitch relative to the first (coarse tune and detune).
+void startVoice(int voiceIndex, int keyIndex, float octaveShift, float osc2Ratio);
 void releaseVoiceForKey(int keyIndex);
 int allocateVoice();
