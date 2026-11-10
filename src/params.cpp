@@ -1,0 +1,151 @@
+#include "params.h"
+
+#include "audio_helpers.h"
+
+float paramValues[NUM_PARAMS] = {};
+
+int controlParam[NUM_CONTROLS] = {
+    PARAM_ATTACK, PARAM_DECAY, PARAM_RELEASE, PARAM_OCTAVE,
+    PARAM_CUTOFF, PARAM_RESONANCE, PARAM_REVERB, PARAM_LFO_RATE};
+
+float attackMsFromParam(float value)
+{
+  return 1.0f + (value * 1000.0f);
+}
+
+float decayMsFromParam(float value)
+{
+  return 10.0f + (value * 1000.0f);
+}
+
+float sustainLevelFromParam(float value)
+{
+  return 0.05f + (value * 0.90f);
+}
+
+float releaseMsFromParam(float value)
+{
+  return 10.0f + (value * 5000.0f);
+}
+
+float cutoffHzFromParam(float value)
+{
+  return 220.0f + (value * 4800.0f);
+}
+
+float resonanceFromParam(float value)
+{
+  return 0.5f + (value * 8.0f);
+}
+
+// Bottom of the range is fully dry; above that, the reverb raises both room size and wet level.
+float reverbMixFromParam(float value)
+{
+  return (value <= 0.01f) ? 0.0f : value;
+}
+
+float lfoHzFromParam(float value)
+{
+  return (value <= 0.01f) ? 0.0f : 0.10f + (value * 4.0f);
+}
+
+float detuneRatioFromParam(float value)
+{
+  return 1.0f + (0.002f * (1.0f + value * 8.0f));
+}
+
+void formatValue(char *buf, size_t len, float value, int decimals, const char *unit, bool showSign = false)
+{
+  char number[16];
+  dtostrf(value, 0, decimals, number);
+  snprintf(buf, len, "%s%s%s", (showSign && value >= 0.0f) ? "+" : "", number, unit);
+}
+
+void formatAttack(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, attackMsFromParam(value), 0, "ms");
+}
+
+void formatDecay(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, decayMsFromParam(value), 0, "ms");
+}
+
+void formatSustain(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, sustainLevelFromParam(value), 2, "");
+}
+
+void formatRelease(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, releaseMsFromParam(value), 0, "ms");
+}
+
+void formatOctave(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, octaveShiftFromSlider(value), 2, "", true);
+}
+
+void formatCutoff(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, cutoffHzFromParam(value), 0, "Hz");
+}
+
+void formatResonance(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, resonanceFromParam(value), 2, "");
+}
+
+void formatReverb(char *buf, size_t len, float value)
+{
+  const float mix = reverbMixFromParam(value);
+  if (mix > 0.0f)
+  {
+    formatValue(buf, len, mix * 100.0f, 0, "%");
+  }
+  else
+  {
+    snprintf(buf, len, "off");
+  }
+}
+
+void formatLfoRate(char *buf, size_t len, float value)
+{
+  const float hz = lfoHzFromParam(value);
+  if (hz > 0.0f)
+  {
+    formatValue(buf, len, hz, 2, "Hz");
+  }
+  else
+  {
+    snprintf(buf, len, "off");
+  }
+}
+
+void formatDetune(char *buf, size_t len, float value)
+{
+  const float cents = 1200.0f * log2f(detuneRatioFromParam(value));
+  formatValue(buf, len, cents, 1, "c");
+}
+
+// Defaults match the startup values the synth used before params existed.
+const ParamDef paramDefs[NUM_PARAMS] = {
+    {"Attack", "Atk", 0.004f, formatAttack},       // 5ms
+    {"Decay", "Dec", 0.07f, formatDecay},          // 80ms
+    {"Sustain", "Sus", 0.667f, formatSustain},     // 0.65
+    {"Release", "Rel", 0.038f, formatRelease},     // 200ms
+    {"Octave", "Oct", 0.5f, formatOctave},         // no shift
+    {"Cutoff", "Cut", 0.204f, formatCutoff},       // 1200Hz
+    {"Resonance", "Res", 0.075f, formatResonance}, // 1.1
+    {"Reverb", "Rvb", 0.0f, formatReverb},         // off
+    {"LFO Rate", "LFO", 0.0f, formatLfoRate},      // off
+    {"Detune", "Det", 0.0f, formatDetune},
+};
+
+void paramsBegin()
+{
+  for (int i = 0; i < NUM_PARAMS; ++i)
+  {
+    paramValues[i] = paramDefs[i].defaultValue;
+  }
+}

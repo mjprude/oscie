@@ -4,10 +4,9 @@
 #include <SPI.h>
 #include <SD.h>
 #include <SerialFlash.h>
-#include <map>
-#include <string>
 #include "audio_helpers.h"
 #include <Adafruit_seesaw.h>
+#include "params.h"
 #include "screen.h"
 
 // GUItool: begin automatically generated code
@@ -191,15 +190,23 @@ void scanI2C()
   }
 }
 
-std::map<std::string, int> pots = {
-    {"S1", A13},
-    {"S2", A12},
-    {"S3", A11},
-    {"S4", A10},
-    {"Pot1", A17},
-    {"Pot2", A16},
-    {"Pot3", A15},
-    {"Pot4", A14}};
+struct ControlDef
+{
+  const char *name;
+  int pin;
+  uint8_t midiCC;
+};
+
+// Order: S1-S4, P1-P4.
+const ControlDef controlDefs[NUM_CONTROLS] = {
+    {"S1", A13, 5},
+    {"S2", A12, 6},
+    {"S3", A11, 7},
+    {"S4", A10, 8},
+    {"Pot1", A17, 1},
+    {"Pot2", A16, 2},
+    {"Pot3", A15, 3},
+    {"Pot4", A14, 4}};
 
 KeyDefinition layout[] = {
     {"C", 2, 130.81f},
@@ -231,18 +238,15 @@ struct ControlChangeState
 };
 
 // Order: S1-S4, P1-P4.
-ControlChangeState controlStates[8] = {};
+ControlChangeState controlStates[NUM_CONTROLS] = {};
 
 // Returns the index (S1-S4, P1-P4) of the control that moved the most, or SCREEN_CONTROL_NONE.
 // The first reading of each control just records it, so startup doesn't count as a move.
-int updateChangedControls(float s1, float s2, float s3, float s4,
-                          float pot1, float pot2, float pot3, float pot4)
+int updateChangedControls(const float controls[NUM_CONTROLS])
 {
-  const float controls[] = {s1, s2, s3, s4, pot1, pot2, pot3, pot4};
-
   int changedIndex = SCREEN_CONTROL_NONE;
   float largestDelta = 0.0f;
-  for (size_t i = 0; i < sizeof(controls) / sizeof(controls[0]); ++i)
+  for (int i = 0; i < NUM_CONTROLS; ++i)
   {
     if (!controlStates[i].initialized)
     {
@@ -257,7 +261,7 @@ int updateChangedControls(float s1, float s2, float s3, float s4,
       controlStates[i].lastValue = controls[i];
       if (changedIndex == SCREEN_CONTROL_NONE || delta > largestDelta)
       {
-        changedIndex = static_cast<int>(i);
+        changedIndex = i;
         largestDelta = delta;
       }
     }
@@ -307,6 +311,7 @@ void setup()
   scanI2C();
 
   buildWaveCombos();
+  paramsBegin();
 
   if (encoder.begin(ENCODER_ADDR))
   {
@@ -381,37 +386,27 @@ void setup()
 
 void loop()
 {
-  float pot1 = readPotNorm(pots["Pot1"]);
-  float pot2 = readPotNorm(pots["Pot2"]);
-  float pot3 = readPotNorm(pots["Pot3"]);
-  float pot4 = readPotNorm(pots["Pot4"]);
+  float controls[NUM_CONTROLS];
+  for (int i = 0; i < NUM_CONTROLS; ++i)
+  {
+    controls[i] = readPotNorm(controlDefs[i].pin);
+    sendMidiCCIfChanged(controlDefs[i].midiCC, controls[i]);
+    paramValues[controlParam[i]] = controls[i];
+  }
 
-  float s1 = readPotNorm(pots["S1"]);
-  float s2 = readPotNorm(pots["S2"]);
-  float s3 = readPotNorm(pots["S3"]);
-  float s4 = readPotNorm(pots["S4"]);
-
-  sendMidiCCIfChanged(1, pot1);
-  sendMidiCCIfChanged(2, pot2);
-  sendMidiCCIfChanged(3, pot3);
-  sendMidiCCIfChanged(4, pot4);
-  sendMidiCCIfChanged(5, s1);
-  sendMidiCCIfChanged(6, s2);
-  sendMidiCCIfChanged(7, s3);
-  sendMidiCCIfChanged(8, s4);
-
-  float cutoff = 220.0f + (pot1 * 4800.0f);
-  float resonance = 0.5f + (pot2 * 8.0f);
-  // Bottom of the pot is fully dry; above that, P3 raises both room size and wet level.
-  float reverbMix = (pot3 <= 0.01f) ? 0.0f : pot3;
+  float cutoff = cutoffHzFromParam(paramValues[PARAM_CUTOFF]);
+  float resonance = resonanceFromParam(paramValues[PARAM_RESONANCE]);
+  float reverbMix = reverbMixFromParam(paramValues[PARAM_REVERB]);
   float room = REVERB_MIN_ROOM + (reverbMix * 0.90f);
-  float octaveShift = octaveShiftFromSlider(s4);
+  float octaveShift = octaveShiftFromSlider(paramValues[PARAM_OCTAVE]);
+  float detuneDepth = paramValues[PARAM_DETUNE];
+  float detuneRatio = detuneRatioFromParam(detuneDepth);
 
   static float lfoPhase = 0.0f;
   float lfoValue = 0.0f;
-  float lfoSpeed = 0.0f;
+  float lfoSpeed = lfoHzFromParam(paramValues[PARAM_LFO_RATE]);
 
-  if (pot4 <= 0.01f)
+  if (lfoSpeed <= 0.0f)
   {
     lfoPhase = 0.0f;
     lfoValue = 0.0f;
@@ -419,7 +414,6 @@ void loop()
   }
   else
   {
-    lfoSpeed = 0.10f + (pot4 * 4.0f);
     lfoPhase += (2.0f * PI / 60.0f) * lfoSpeed;
     lfoValue = sinf(lfoPhase);
     sine1.frequency(lfoSpeed);
@@ -434,20 +428,18 @@ void loop()
   outMix.gain(0, 1.0f - (0.5f * reverbMix));
   outMix.gain(1, reverbMix);
 
-  float attackMs = 1.0f + (s1 * 1000.0f);
-  float decayMs = 10.0f + (s2 * 1000.0f);
-  float sustainLevel = 0.05f + (s2 * 0.90f);
-  float releaseMs = 10.0f + (s3 * 5000.0f);
+  float attackMs = attackMsFromParam(paramValues[PARAM_ATTACK]);
+  float decayMs = decayMsFromParam(paramValues[PARAM_DECAY]);
+  float sustainLevel = sustainLevelFromParam(paramValues[PARAM_SUSTAIN]);
+  float releaseMs = releaseMsFromParam(paramValues[PARAM_RELEASE]);
 
   const bool buttonPressed = pollEncoderButton();
   const bool waveChanged = pollEncoder();
-  const int changedControl = updateChangedControls(s1, s2, s3, s4, pot1, pot2, pot3, pot4);
-  const ControlReadouts readouts = {attackMs, decayMs, sustainLevel, releaseMs, octaveShift,
-                                    cutoff, resonance, reverbMix, lfoSpeed};
+  const int changedControl = updateChangedControls(controls);
   const WaveCombo &combo = waveCombos[waveComboIndex];
   const WaveReadout wave = {waveShapes[combo.primary].name, waveShapes[combo.primary].type,
                             waveShapes[combo.detune].name, waveShapes[combo.detune].type};
-  screenUpdate(buttonPressed, waveChanged ? SCREEN_CONTROL_WAVE : changedControl, readouts, wave);
+  screenUpdate(buttonPressed, waveChanged ? SCREEN_CONTROL_WAVE : changedControl, wave);
 
   for (int i = 0; i < NUM_VOICES; ++i)
   {
@@ -461,7 +453,6 @@ void loop()
       const float freq = layout[voices[i].keyIndex].frequency * powf(2.0f, octaveShift);
       const float pulseA = constrain(0.25f + (lfoValue * 0.08f), 0.18f, 0.32f);
       const float pulseB = constrain(0.35f + (lfoValue * 0.07f), 0.28f, 0.42f);
-      const float detuneRatio = 1.0f + (0.002f * (1.0f + pot4 * 8.0f));
 
       oscillators[i]->frequency(freq);
       oscillators[i]->pulseWidth(pulseA);
@@ -479,7 +470,7 @@ void loop()
     if (keyDown[k] && !prevKeyDown[k])
     {
       int voiceIndex = allocateVoice();
-      startVoice(voiceIndex, static_cast<int>(k), octaveShift, pot4);
+      startVoice(voiceIndex, static_cast<int>(k), octaveShift, detuneDepth);
       sendMidiNote(static_cast<int>(k), true);
     }
 

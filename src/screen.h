@@ -2,20 +2,6 @@
 
 #include <Arduino.h>
 
-// Values each control is actually driving, for display.
-struct ControlReadouts
-{
-  float attackMs;
-  float decayMs;
-  float sustainLevel;
-  float releaseMs;
-  float octaveShift;
-  float cutoffHz;
-  float resonance;
-  float reverbMix; // 0 when the reverb is bypassed
-  float lfoHz; // 0 when the LFO is off
-};
-
 // Current oscillator pair. Types are WAVEFORM_* constants from the Audio library.
 struct WaveReadout
 {
@@ -33,4 +19,4 @@ constexpr int SCREEN_CONTROL_WAVE = 8;
 bool screenBegin();
 
 // Call every loop. toggleMode switches between the face (scope) and the controls list.
-void screenUpdate(bool toggleMode, int changedControl, const ControlReadouts &readouts, const WaveReadout &wave);
+void screenUpdate(bool toggleMode, int changedControl, const WaveReadout &wave);

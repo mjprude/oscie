@@ -1,5 +1,7 @@
 #include "screen.h"
 
+#include "params.h"
+
 #include <Audio.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
@@ -49,16 +51,14 @@ constexpr int LEFT_EYE_CENTER_X = 32;
 constexpr int RIGHT_EYE_CENTER_X = 96;
 constexpr float EYE_CYCLES = 2.0f;
 
-void printReadout(int x, int y, const char *label, float value, int decimals, const char *unit)
+// Value text for whatever param a control is driving.
+void formatControl(char *buf, size_t len, int control)
 {
-  display.setCursor(x, y);
-  display.print(label);
-  display.print(":");
-  display.print(value, decimals);
-  display.print(unit);
+  const int param = controlParam[control];
+  paramDefs[param].format(buf, len, paramValues[param]);
 }
 
-void renderControlScreen(const ControlReadouts &r, const WaveReadout &wave)
+void renderControlScreen(const WaveReadout &wave)
 {
   display.clearDisplay();
   display.setTextSize(1);
@@ -69,51 +69,20 @@ void renderControlScreen(const ControlReadouts &r, const WaveReadout &wave)
   display.print(" + ");
   display.print(wave.detuneName);
 
-  // Left column: sliders (envelope + octave). Right column: pots (filter, reverb, LFO).
-  constexpr int L = 0;
-  constexpr int R = 64;
-  printReadout(L, 12, "Atk", r.attackMs, 0, "ms");
-  printReadout(L, 22, "Dec", r.decayMs, 0, "ms");
-  printReadout(L, 32, "Sus", r.sustainLevel, 2, "");
-  printReadout(L, 42, "Rel", r.releaseMs, 0, "ms");
-
-  display.setCursor(L, 52);
-  display.print("Oct:");
-  if (r.octaveShift >= 0.0f)
+  // Left column: sliders. Right column: pots.
+  char value[16];
+  for (int control = 0; control < NUM_CONTROLS; ++control)
   {
-    display.print("+");
-  }
-  display.print(r.octaveShift, 2);
-
-  printReadout(R, 12, "Cut", r.cutoffHz, 0, "Hz");
-  printReadout(R, 22, "Res", r.resonance, 2, "");
-  if (r.reverbMix > 0.0f)
-  {
-    printReadout(R, 32, "Rvb", r.reverbMix * 100.0f, 0, "%");
-  }
-  else
-  {
-    display.setCursor(R, 32);
-    display.print("Rvb:off");
-  }
-  if (r.lfoHz > 0.0f)
-  {
-    printReadout(R, 42, "LFO", r.lfoHz, 2, "Hz");
-  }
-  else
-  {
-    display.setCursor(R, 42);
-    display.print("LFO:off");
+    const int column = control / 4;
+    const int row = control % 4;
+    formatControl(value, sizeof(value), control);
+    display.setCursor(column * 64, 12 + row * 10);
+    display.print(paramDefs[controlParam[control]].label);
+    display.print(":");
+    display.print(value);
   }
 
   display.display();
-}
-
-void formatValue(char *buf, size_t len, float value, int decimals, const char *unit, bool showSign = false)
-{
-  char number[16];
-  dtostrf(value, 0, decimals, number);
-  snprintf(buf, len, "%s%s%s", (showSign && value >= 0.0f) ? "+" : "", number, unit);
 }
 
 void printCentered(const char *text, int y, uint8_t size)
@@ -126,72 +95,15 @@ void printCentered(const char *text, int y, uint8_t size)
   display.print(text);
 }
 
-void renderOverlay(int control, const ControlReadouts &r)
+void renderOverlay(int control)
 {
-  static const char *const names[] = {
-      "Attack", "Decay/Sus", "Release", "Octave",
-      "Cutoff", "Resonance", "Reverb", "LFO Rate"};
-
-  char value[24];
-  char secondLine[24] = "";
+  char value[16];
+  formatControl(value, sizeof(value), control);
 
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
-
-  printCentered(names[control], 4, 2);
-  switch (control)
-  {
-  case 0:
-    formatValue(value, sizeof(value), r.attackMs, 0, "ms");
-    break;
-  case 1:
-    formatValue(value, sizeof(value), r.decayMs, 0, "ms");
-    formatValue(secondLine, sizeof(secondLine), r.sustainLevel, 2, "");
-    break;
-  case 2:
-    formatValue(value, sizeof(value), r.releaseMs, 0, "ms");
-    break;
-  case 3:
-    formatValue(value, sizeof(value), r.octaveShift, 2, "", true);
-    break;
-  case 4:
-    formatValue(value, sizeof(value), r.cutoffHz, 0, "Hz");
-    break;
-  case 5:
-    formatValue(value, sizeof(value), r.resonance, 2, "");
-    break;
-  case 6:
-    if (r.reverbMix > 0.0f)
-    {
-      formatValue(value, sizeof(value), r.reverbMix * 100.0f, 0, "%");
-    }
-    else
-    {
-      snprintf(value, sizeof(value), "off");
-    }
-    break;
-  case 7:
-    if (r.lfoHz > 0.0f)
-    {
-      formatValue(value, sizeof(value), r.lfoHz, 2, "Hz");
-    }
-    else
-    {
-      snprintf(value, sizeof(value), "off");
-    }
-    break;
-  }
-
-  if (secondLine[0] != '\0')
-  {
-    printCentered(value, 26, 2);
-    printCentered(secondLine, 46, 2);
-  }
-  else
-  {
-    printCentered(value, 32, 3);
-  }
-
+  printCentered(paramDefs[controlParam[control]].name, 4, 2);
+  printCentered(value, 32, 3);
   display.display();
 }
 
@@ -346,7 +258,7 @@ bool screenBegin()
   return true;
 }
 
-void screenUpdate(bool toggleMode, int changedControl, const ControlReadouts &readouts, const WaveReadout &wave)
+void screenUpdate(bool toggleMode, int changedControl, const WaveReadout &wave)
 {
   if (!screenReady)
   {
@@ -362,7 +274,7 @@ void screenUpdate(bool toggleMode, int changedControl, const ControlReadouts &re
   {
     if (toggleMode || changedControl != SCREEN_CONTROL_NONE)
     {
-      renderControlScreen(readouts, wave);
+      renderControlScreen(wave);
     }
     return;
   }
@@ -374,7 +286,7 @@ void screenUpdate(bool toggleMode, int changedControl, const ControlReadouts &re
   {
     overlayControl = changedControl;
     overlayChangedMs = millis();
-    renderOverlay(overlayControl, readouts);
+    renderOverlay(overlayControl);
   }
   else if (overlayControl != SCREEN_CONTROL_NONE && millis() - overlayChangedMs >= OVERLAY_HOLD_MS)
   {

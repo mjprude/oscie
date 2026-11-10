@@ -1,0 +1,51 @@
+#pragma once
+
+#include <Arduino.h>
+
+// Everything a knob can control. Values are stored normalized 0-1 in paramValues;
+// the *FromParam helpers turn them into real units.
+enum Param
+{
+  PARAM_ATTACK,
+  PARAM_DECAY,
+  PARAM_SUSTAIN,
+  PARAM_RELEASE,
+  PARAM_OCTAVE,
+  PARAM_CUTOFF,
+  PARAM_RESONANCE,
+  PARAM_REVERB,
+  PARAM_LFO_RATE,
+  PARAM_DETUNE,
+  NUM_PARAMS
+};
+
+struct ParamDef
+{
+  const char *name;   // full name, for the overlay
+  const char *label;  // three letters, for the controls list
+  float defaultValue; // normalized 0-1
+  void (*format)(char *buf, size_t len, float value);
+};
+
+// Indexed by Param.
+extern const ParamDef paramDefs[NUM_PARAMS];
+extern float paramValues[NUM_PARAMS];
+
+// Physical controls, in order S1-S4, P1-P4.
+constexpr int NUM_CONTROLS = 8;
+
+// Which param each control drives.
+extern int controlParam[NUM_CONTROLS];
+
+// Sets every param to its default.
+void paramsBegin();
+
+float attackMsFromParam(float value);
+float decayMsFromParam(float value);
+float sustainLevelFromParam(float value);
+float releaseMsFromParam(float value);
+float cutoffHzFromParam(float value);
+float resonanceFromParam(float value);
+float reverbMixFromParam(float value); // 0 when the reverb is bypassed
+float lfoHzFromParam(float value);     // 0 when the LFO is off
+float detuneRatioFromParam(float value);
