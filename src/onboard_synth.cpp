@@ -197,21 +197,20 @@ void scanI2C()
 
 struct ControlDef
 {
-  const char *name;
   int pin;
   uint8_t midiCC;
 };
 
 // Order: S1-S4, P1-P4.
 const ControlDef controlDefs[NUM_CONTROLS] = {
-    {"S1", A13, 5},
-    {"S2", A12, 6},
-    {"S3", A11, 7},
-    {"S4", A10, 8},
-    {"Pot1", A17, 1},
-    {"Pot2", A16, 2},
-    {"Pot3", A15, 3},
-    {"Pot4", A14, 4}};
+    {A13, 5},
+    {A12, 6},
+    {A11, 7},
+    {A10, 8},
+    {A17, 1},
+    {A16, 2},
+    {A15, 3},
+    {A14, 4}};
 
 KeyDefinition layout[] = {
     {"C", 2, 130.81f},
@@ -274,8 +273,33 @@ int updateChangedControls(const float controls[NUM_CONTROLS])
   return changedIndex;
 }
 
+// Pickup: after a knob is assigned, its position won't match its new param's value, so the param
+// ignores the knob until the knob reaches the value. That way nothing jumps.
+constexpr float PICKUP_WINDOW = 0.02f;
+
+bool controlPickedUp[NUM_CONTROLS] = {true, true, true, true, true, true, true, true};
+float controlLastReading[NUM_CONTROLS] = {};
+
+void updateParamFromControl(int control, float reading)
+{
+  const int param = controlParam[control];
+  if (!controlPickedUp[control])
+  {
+    const float target = paramValues[param];
+    const bool crossed = (controlLastReading[control] - target) * (reading - target) <= 0.0f;
+    if (!crossed && fabsf(reading - target) > PICKUP_WINDOW)
+    {
+      return;
+    }
+    controlPickedUp[control] = true;
+  }
+
+  paramValues[param] = reading;
+}
+
 // Assigning a knob: hold the encoder button and move a knob to pick it, then turn the encoder
-// to choose its param and tap to confirm. The picked knob changes nothing until then.
+// to choose its param and tap to confirm. The picked knob changes nothing until then. Params
+// another knob already drives are skipped.
 enum class AssignState
 {
   Idle,
@@ -291,6 +315,21 @@ int assignControl = SCREEN_CONTROL_NONE;
 int assignParam = 0;
 bool assignHoldReleased = false; // the release that ends the picking hold doesn't confirm
 uint32_t assignChangedMs = 0;   // when the button went down (Holding) or the last input (Selecting)
+
+// Moves param by steps, skipping params another control drives. control's own param is never
+// skipped, so this always lands somewhere.
+int stepParam(int param, int32_t steps, int control)
+{
+  const int direction = steps > 0 ? 1 : -1;
+  for (int32_t n = abs(steps); n > 0; --n)
+  {
+    do
+    {
+      param = wrapIndex(param + direction, NUM_PARAMS);
+    } while (controlOwningParam(param, control) >= 0);
+  }
+  return param;
+}
 
 // Returns true if the button was tapped and the screen should toggle.
 bool updateAssign(ButtonEvent button, int32_t encoderDelta, int changedControl)
@@ -325,13 +364,14 @@ bool updateAssign(ButtonEvent button, int32_t encoderDelta, int changedControl)
   case AssignState::Selecting:
     if (encoderDelta != 0)
     {
-      assignParam = wrapIndex(assignParam + encoderDelta, NUM_PARAMS);
+      assignParam = stepParam(assignParam, encoderDelta, assignControl);
       assignChangedMs = now;
     }
 
     if (button == ButtonEvent::Released && assignHoldReleased)
     {
       controlParam[assignControl] = assignParam;
+      controlPickedUp[assignControl] = false;
       assignState = AssignState::Idle;
     }
     else if (button != ButtonEvent::None)
@@ -341,6 +381,8 @@ bool updateAssign(ButtonEvent button, int32_t encoderDelta, int changedControl)
     }
     else if (now - assignChangedMs >= ASSIGN_TIMEOUT_MS)
     {
+      // The knob may have moved while it was being picked.
+      controlPickedUp[assignControl] = false;
       assignState = AssignState::Idle;
     }
     return false;
@@ -365,7 +407,7 @@ bool controlDrivesParam(int control)
 
 AssignReadout assignReadout()
 {
-  AssignReadout readout = {false, nullptr, 0, false};
+  AssignReadout readout = {false, SCREEN_CONTROL_NONE, 0};
   if (assignState == AssignState::Holding)
   {
     readout.active = millis() - assignChangedMs >= ASSIGN_HOLD_MS;
@@ -373,9 +415,8 @@ AssignReadout assignReadout()
   else if (assignState == AssignState::Selecting)
   {
     readout.active = true;
-    readout.controlName = controlDefs[assignControl].name;
+    readout.control = assignControl;
     readout.param = assignParam;
-    readout.isCurrent = (assignParam == controlParam[assignControl]);
   }
   return readout;
 }
@@ -522,8 +563,9 @@ void loop()
   {
     if (controlDrivesParam(i))
     {
-      paramValues[controlParam[i]] = controls[i];
+      updateParamFromControl(i, controls[i]);
     }
+    controlLastReading[i] = controls[i];
   }
 
   float cutoff = cutoffHzFromParam(paramValues[PARAM_CUTOFF]);

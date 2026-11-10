@@ -34,8 +34,13 @@ extern float paramValues[NUM_PARAMS];
 // Physical controls, in order S1-S4, P1-P4.
 constexpr int NUM_CONTROLS = 8;
 
-// Which param each control drives.
+extern const char *const controlNames[NUM_CONTROLS];
+
+// Which param each control drives. No two controls share a param.
 extern int controlParam[NUM_CONTROLS];
+
+// The control other than exceptControl that drives param, or -1 if none does.
+int controlOwningParam(int param, int exceptControl);
 
 // Sets every param to its default.
 void paramsBegin();

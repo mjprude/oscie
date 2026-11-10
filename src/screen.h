@@ -15,9 +15,8 @@ struct WaveReadout
 struct AssignReadout
 {
   bool active;
-  const char *controlName; // nullptr while waiting for a knob to move
-  int param;               // the param being previewed
-  bool isCurrent;          // the knob already drives this param
+  int control; // SCREEN_CONTROL_NONE while waiting for a knob to move
+  int param;   // the param being previewed
 };
 
 // Values for screenUpdate's changedControl: 0-7 are the controls (S1-S4, P1-P4).

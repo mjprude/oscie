@@ -4,9 +4,24 @@
 
 float paramValues[NUM_PARAMS] = {};
 
+const char *const controlNames[NUM_CONTROLS] = {
+    "S1", "S2", "S3", "S4", "Pot1", "Pot2", "Pot3", "Pot4"};
+
 int controlParam[NUM_CONTROLS] = {
     PARAM_ATTACK, PARAM_DECAY, PARAM_RELEASE, PARAM_OCTAVE,
     PARAM_CUTOFF, PARAM_RESONANCE, PARAM_REVERB, PARAM_LFO_RATE};
+
+int controlOwningParam(int param, int exceptControl)
+{
+  for (int i = 0; i < NUM_CONTROLS; ++i)
+  {
+    if (i != exceptControl && controlParam[i] == param)
+    {
+      return i;
+    }
+  }
+  return -1;
+}
 
 float attackMsFromParam(float value)
 {

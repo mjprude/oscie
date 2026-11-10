@@ -107,32 +107,61 @@ void renderOverlay(int control)
   display.display();
 }
 
+constexpr int ASSIGN_ROW_HEIGHT = 21;
+constexpr int ASSIGN_VISIBLE_ROWS = 3;
+
+// A scrolling list of the params this knob can take, with the selected row inverted.
+// Params other knobs drive are left out.
 void renderAssign(const AssignReadout &assign)
 {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
 
-  if (assign.controlName == nullptr)
+  if (assign.control == SCREEN_CONTROL_NONE)
   {
     printCentered("Assign", 12, 2);
     printCentered("move a knob", 40, 1);
+    display.display();
+    return;
   }
-  else
-  {
-    char title[24];
-    snprintf(title, sizeof(title), "%s ->", assign.controlName);
-    printCentered(title, 0, 1);
-    printCentered(paramDefs[assign.param].name, 16, 2);
 
-    char value[16];
-    paramDefs[assign.param].format(value, sizeof(value), paramValues[assign.param]);
-    printCentered(value, 36, 2);
-    if (assign.isCurrent)
+  int available[NUM_PARAMS];
+  int count = 0;
+  int selected = 0;
+  for (int param = 0; param < NUM_PARAMS; ++param)
+  {
+    if (controlOwningParam(param, assign.control) < 0)
     {
-      printCentered("(current)", 56, 1);
+      if (param == assign.param)
+      {
+        selected = count;
+      }
+      available[count++] = param;
     }
   }
 
+  // Keep the selection in the middle row where the list allows it.
+  const int first = constrain(selected - ASSIGN_VISIBLE_ROWS / 2, 0, max(count - ASSIGN_VISIBLE_ROWS, 0));
+  display.setTextSize(2);
+  for (int row = 0; row < ASSIGN_VISIBLE_ROWS && first + row < count; ++row)
+  {
+    const int y = row * ASSIGN_ROW_HEIGHT + 3;
+
+    if (first + row == selected)
+    {
+      display.fillRect(0, y - 2, SCREEN_WIDTH, ASSIGN_ROW_HEIGHT - 1, SSD1306_WHITE);
+      display.setTextColor(SSD1306_BLACK);
+    }
+    else
+    {
+      display.setTextColor(SSD1306_WHITE);
+    }
+
+    display.setCursor(4, y);
+    display.print(paramDefs[available[first + row]].name);
+  }
+
+  display.setTextColor(SSD1306_WHITE);
   display.display();
 }
 
@@ -309,8 +338,7 @@ void screenUpdate(bool toggleMode, int changedControl, const WaveReadout &wave, 
   static AssignReadout lastAssign = {};
   if (assign.active)
   {
-    if (!wasAssigning || assign.controlName != lastAssign.controlName ||
-        assign.param != lastAssign.param || assign.isCurrent != lastAssign.isCurrent)
+    if (!wasAssigning || assign.control != lastAssign.control || assign.param != lastAssign.param)
     {
       renderAssign(assign);
     }
