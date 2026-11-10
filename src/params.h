@@ -16,6 +16,7 @@ enum Param
   PARAM_REVERB,
   PARAM_LFO_RATE,
   PARAM_DETUNE,
+  PARAM_VOLUME,
   NUM_PARAMS
 };
 
@@ -54,3 +55,7 @@ float resonanceFromParam(float value);
 float reverbMixFromParam(float value); // 0 when the reverb is bypassed
 float lfoHzFromParam(float value);     // 0 when the LFO is off
 float detuneRatioFromParam(float value);
+// Volume works through the codec's DAC volume (sgtl5000.dacVolume(step / 192)), which ramps
+// between levels instead of stepping. 0 is mute, then 0.5dB steps up to 0dB at DAC_VOLUME_MAX_STEP.
+constexpr int DAC_VOLUME_MAX_STEP = 192;
+int dacVolumeStepFromParam(float value);

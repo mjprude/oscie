@@ -10,18 +10,25 @@
 #include "screen.h"
 
 // GUItool: begin automatically generated code
-AudioSynthWaveform waveform1;     // xy=164,340
-AudioSynthWaveform waveform2;     // xy=164,340
-AudioSynthWaveform waveform3;     // xy=164,340
-AudioSynthWaveform waveform4;     // xy=164,340
-AudioSynthWaveform waveform5;     // xy=164,340
-AudioSynthWaveform waveform6;     // xy=164,340
-AudioSynthWaveform detune1;       // dual-osc det
-AudioSynthWaveform detune2;       // dual-osc detune companion
-AudioSynthWaveform detune3;       // dual-osc detune companion
-AudioSynthWaveform detune4;       // dual-osc detune companion
-AudioSynthWaveform detune5;       // dual-osc detune companion
-AudioSynthWaveform detune6;       // dual-osc detune companion
+AudioSynthWaveform waveform1; // xy=164,340
+AudioSynthWaveform waveform2; // xy=164,340
+AudioSynthWaveform waveform3; // xy=164,340
+AudioSynthWaveform waveform4; // xy=164,340
+AudioSynthWaveform waveform5; // xy=164,340
+AudioSynthWaveform waveform6; // xy=164,340
+AudioSynthWaveform detune1;   // dual-osc det
+AudioSynthWaveform detune2;   // dual-osc detune companion
+AudioSynthWaveform detune3;   // dual-osc detune companion
+AudioSynthWaveform detune4;   // dual-osc detune companion
+AudioSynthWaveform detune5;   // dual-osc detune companion
+AudioSynthWaveform detune6;   // dual-osc detune companion
+// Each voice's oscillator pair, summed before its envelope (an input only takes one connection).
+AudioMixer4 oscMix1;
+AudioMixer4 oscMix2;
+AudioMixer4 oscMix3;
+AudioMixer4 oscMix4;
+AudioMixer4 oscMix5;
+AudioMixer4 oscMix6;
 AudioEffectEnvelope envelope1;    // xy=352,262
 AudioEffectEnvelope envelope2;    // xy=352,262
 AudioEffectEnvelope envelope3;    // xy=352,262
@@ -41,18 +48,24 @@ AudioMixer4 outMix;               // ch0 dry, ch1 reverb
 AudioAnalyzeFFT1024 fft1024_1;    // xy=1073,344
 AudioOutputI2S i2s1;              // xy=1239,171
 AudioOutputUSB usb1;              // xy=1239,235
-AudioConnection patchCord1(waveform1, envelope1);
-AudioConnection patchCord2(waveform2, envelope2);
-AudioConnection patchCord3(waveform3, envelope3);
-AudioConnection patchCord4(waveform4, envelope4);
-AudioConnection patchCord5(waveform5, envelope5);
-AudioConnection patchCord6(waveform6, envelope6);
-AudioConnection patchCord7(detune1, 0, envelope1, 0);
-AudioConnection patchCord8(detune2, 0, envelope2, 0);
-AudioConnection patchCord9(detune3, 0, envelope3, 0);
-AudioConnection patchCord10(detune4, 0, envelope4, 0);
-AudioConnection patchCord11(detune5, 0, envelope5, 0);
-AudioConnection patchCord12(detune6, 0, envelope6, 0);
+AudioConnection patchCord1(waveform1, 0, oscMix1, 0);
+AudioConnection patchCord2(waveform2, 0, oscMix2, 0);
+AudioConnection patchCord3(waveform3, 0, oscMix3, 0);
+AudioConnection patchCord4(waveform4, 0, oscMix4, 0);
+AudioConnection patchCord5(waveform5, 0, oscMix5, 0);
+AudioConnection patchCord6(waveform6, 0, oscMix6, 0);
+AudioConnection patchCord7(detune1, 0, oscMix1, 1);
+AudioConnection patchCord8(detune2, 0, oscMix2, 1);
+AudioConnection patchCord9(detune3, 0, oscMix3, 1);
+AudioConnection patchCord10(detune4, 0, oscMix4, 1);
+AudioConnection patchCord11(detune5, 0, oscMix5, 1);
+AudioConnection patchCord12(detune6, 0, oscMix6, 1);
+AudioConnection patchCordOscMix1(oscMix1, envelope1);
+AudioConnection patchCordOscMix2(oscMix2, envelope2);
+AudioConnection patchCordOscMix3(oscMix3, envelope3);
+AudioConnection patchCordOscMix4(oscMix4, envelope4);
+AudioConnection patchCordOscMix5(oscMix5, envelope5);
+AudioConnection patchCordOscMix6(oscMix6, envelope6);
 AudioConnection patchCord13(envelope1, 0, voiceMixA, 0);
 AudioConnection patchCord14(envelope2, 0, voiceMixA, 1);
 AudioConnection patchCord15(envelope3, 0, voiceMixA, 2);
@@ -324,7 +337,7 @@ AssignState assignState = AssignState::Idle;
 int assignControl = SCREEN_CONTROL_NONE;
 int assignParam = 0;
 bool assignHoldReleased = false; // the release that ends the picking hold doesn't confirm
-uint32_t assignChangedMs = 0;   // when the button went down (Holding) or the last input (Selecting)
+uint32_t assignChangedMs = 0;    // when the button went down (Holding) or the last input (Selecting)
 
 // Moves param by steps, skipping params another control drives. control's own param is never
 // skipped, so this always lands somewhere.
@@ -494,7 +507,9 @@ void setup()
   }
 
   sgtl5000_1.enable();
-  sgtl5000_1.volume(0.45f);
+  // The headphone amp sits at 0dB; the Volume param works through the DAC, which ramps smoothly.
+  sgtl5000_1.volume(0.8f);
+  sgtl5000_1.dacVolumeRamp();
   analogReadResolution(12);
 
   for (size_t i = 0; i < NUM_KEYS; i++)
@@ -523,6 +538,14 @@ void setup()
   }
 
   applyWaveCombo(waveComboIndex);
+
+  // Sum the oscillator pair at the level the primary alone used to play at.
+  AudioMixer4 *oscMixes[] = {&oscMix1, &oscMix2, &oscMix3, &oscMix4, &oscMix5, &oscMix6};
+  for (AudioMixer4 *mix : oscMixes)
+  {
+    mix->gain(0, 0.6f);
+    mix->gain(1, 0.6f);
+  }
 
   for (int ch = 0; ch < 4; ++ch)
   {
@@ -611,6 +634,15 @@ void loop()
   reverbSend.gain(reverbMix > 0.0f ? reverbSendGain(room) : 0.0f);
   outMix.gain(0, 1.0f - (0.5f * reverbMix));
   outMix.gain(1, reverbMix);
+
+  // Each call is a few I2C transfers, so ignore single-step jitter from the knob.
+  static int lastVolumeStep = -1;
+  const int volumeStep = dacVolumeStepFromParam(paramValues[PARAM_VOLUME]);
+  if (lastVolumeStep < 0 || abs(volumeStep - lastVolumeStep) >= 2 || (volumeStep == 0) != (lastVolumeStep == 0))
+  {
+    lastVolumeStep = volumeStep;
+    sgtl5000_1.dacVolume(static_cast<float>(volumeStep) / DAC_VOLUME_MAX_STEP);
+  }
 
   float attackMs = attackMsFromParam(paramValues[PARAM_ATTACK]);
   float decayMs = decayMsFromParam(paramValues[PARAM_DECAY]);

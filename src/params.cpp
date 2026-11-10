@@ -64,9 +64,21 @@ float lfoHzFromParam(float value)
   return (value <= 0.01f) ? 0.0f : 0.10f + (value * 4.0f);
 }
 
+// 0 to 100 cents.
 float detuneRatioFromParam(float value)
 {
-  return 1.0f + (0.002f * (1.0f + value * 8.0f));
+  return powf(2.0f, (value * 100.0f) / 1200.0f);
+}
+
+// -48dB to 0dB across the knob, with mute at the very bottom.
+int dacVolumeStepFromParam(float value)
+{
+  constexpr int RANGE_STEPS = 96;
+  if (value <= 0.01f)
+  {
+    return 0;
+  }
+  return DAC_VOLUME_MAX_STEP - RANGE_STEPS + static_cast<int>(value * RANGE_STEPS + 0.5f);
 }
 
 void formatValue(char *buf, size_t len, float value, int decimals, const char *unit, bool showSign = false)
@@ -143,6 +155,17 @@ void formatDetune(char *buf, size_t len, float value)
   formatValue(buf, len, cents, 1, "c");
 }
 
+void formatVolume(char *buf, size_t len, float value)
+{
+  const int step = dacVolumeStepFromParam(value);
+  if (step == 0)
+  {
+    snprintf(buf, len, "mute");
+    return;
+  }
+  formatValue(buf, len, -0.5f * (DAC_VOLUME_MAX_STEP - step), 1, "dB");
+}
+
 // Defaults match the startup values the synth used before params existed.
 const ParamDef paramDefs[NUM_PARAMS] = {
     {"Attack", "Atk", 0.004f, formatAttack},       // 5ms
@@ -154,7 +177,8 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Resonance", "Res", 0.075f, formatResonance}, // 1.1
     {"Reverb", "Rvb", 0.0f, formatReverb},         // off
     {"LFO Rate", "LFO", 0.0f, formatLfoRate},      // off
-    {"Detune", "Det", 0.0f, formatDetune},
+    {"Detune", "Det", 0.03f, formatDetune},   // 3 cents, a slow beat
+    {"Volume", "Vol", 0.792f, formatVolume},  // -10dB
 };
 
 void paramsBegin()
