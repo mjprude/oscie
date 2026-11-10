@@ -155,12 +155,19 @@ bool pollEncoder()
   return true;
 }
 
-// Returns true once per press of the encoder's push switch.
-bool pollEncoderButton()
+enum class ButtonEvent
+{
+  None,
+  Pressed,
+  Released,
+};
+
+// Reports each debounced press and release of the encoder's push switch.
+ButtonEvent pollEncoderButton()
 {
   if (!encoderReady)
   {
-    return false;
+    return ButtonEvent::None;
   }
 
   static bool wasPressed = false;
@@ -171,9 +178,9 @@ bool pollEncoderButton()
   {
     wasPressed = pressed;
     lastChangeMs = millis();
-    return pressed;
+    return pressed ? ButtonEvent::Pressed : ButtonEvent::Released;
   }
-  return false;
+  return ButtonEvent::None;
 }
 
 void scanI2C()
@@ -433,13 +440,15 @@ void loop()
   float sustainLevel = sustainLevelFromParam(paramValues[PARAM_SUSTAIN]);
   float releaseMs = releaseMsFromParam(paramValues[PARAM_RELEASE]);
 
-  const bool buttonPressed = pollEncoderButton();
+  // The screen toggles on release, so a press can later start a hold without also toggling.
+  const ButtonEvent button = pollEncoderButton();
+  const bool toggleScreen = (button == ButtonEvent::Released);
   const bool waveChanged = pollEncoder();
   const int changedControl = updateChangedControls(controls);
   const WaveCombo &combo = waveCombos[waveComboIndex];
   const WaveReadout wave = {waveShapes[combo.primary].name, waveShapes[combo.primary].type,
                             waveShapes[combo.detune].name, waveShapes[combo.detune].type};
-  screenUpdate(buttonPressed, waveChanged ? SCREEN_CONTROL_WAVE : changedControl, wave);
+  screenUpdate(toggleScreen, waveChanged ? SCREEN_CONTROL_WAVE : changedControl, wave);
 
   for (int i = 0; i < NUM_VOICES; ++i)
   {
