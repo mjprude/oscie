@@ -103,25 +103,27 @@ void drawArrow(int x, int y, int direction)
   display.fillTriangle(x - 8, base, x + 8, base, x, tip, SSD1306_WHITE);
 }
 
-// The param's name and value. While the knob hasn't picked up the value yet, arrows on either
-// side of the value show which way to move it.
+// The param's section, name and value. While the knob hasn't picked up the value yet, arrows on
+// either side of the value show which way to move it.
 void renderOverlay(int control, int pickupHint)
 {
+  const ParamDef &def = paramDefs[controlParam[control]];
   char value[16];
   formatControl(value, sizeof(value), control);
 
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
-  printCentered(paramDefs[controlParam[control]].name, 4, 2);
+  printCentered(sectionNames[def.section], 0, 1);
+  printCentered(def.name, 11, 2);
   if (pickupHint == 0)
   {
-    printCentered(value, 32, 3);
+    printCentered(value, 35, 3);
   }
   else
   {
-    printCentered(value, 34, 2);
-    drawArrow(14, 41, pickupHint);
-    drawArrow(SCREEN_WIDTH - 14, 41, pickupHint);
+    printCentered(value, 38, 2);
+    drawArrow(14, 45, pickupHint);
+    drawArrow(SCREEN_WIDTH - 14, 45, pickupHint);
   }
   display.display();
 }
@@ -160,6 +162,24 @@ void renderMenu(const MenuReadout &menu)
   {
     const int y = row * MENU_ROW_HEIGHT + 3;
 
+    const char *item = menu.items[first + row];
+
+    if (menu.headings && menu.headings[first + row])
+    {
+      // "--- Filter ---": small text centered in the row, with a line either side.
+      const int width = static_cast<int>(strlen(item)) * 6;
+      const int left = (SCREEN_WIDTH - width) / 2;
+      const int lineY = y + 6;
+      display.setTextSize(1);
+      display.setTextColor(SSD1306_WHITE);
+      display.setCursor(left, y + 3);
+      display.print(item);
+      display.drawFastHLine(0, lineY, left - 4, SSD1306_WHITE);
+      display.drawFastHLine(left + width + 3, lineY, SCREEN_WIDTH - (left + width + 3), SSD1306_WHITE);
+      display.setTextSize(2);
+      continue;
+    }
+
     if (first + row == menu.selected)
     {
       display.fillRect(0, y - 2, SCREEN_WIDTH, MENU_ROW_HEIGHT - 1, SSD1306_WHITE);
@@ -171,7 +191,7 @@ void renderMenu(const MenuReadout &menu)
     }
 
     display.setCursor(4, y);
-    display.print(menu.items[first + row]);
+    display.print(item);
   }
 
   display.setTextColor(SSD1306_WHITE);

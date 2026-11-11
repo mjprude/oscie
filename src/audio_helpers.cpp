@@ -12,6 +12,12 @@ AudioSynthWaveform *detuneOscillators[NUM_VOICES] = {
     &detune1, &detune2, &detune3, &detune4, &detune5, &detune6};
 AudioEffectEnvelope *envelopes[NUM_VOICES] = {
     &envelope1, &envelope2, &envelope3, &envelope4, &envelope5, &envelope6};
+AudioEffectEnvelope *filterEnvelopes[NUM_VOICES] = {
+    &filterEnv1, &filterEnv2, &filterEnv3, &filterEnv4, &filterEnv5, &filterEnv6};
+AudioMixer4 *filterMods[NUM_VOICES] = {
+    &filterMod1, &filterMod2, &filterMod3, &filterMod4, &filterMod5, &filterMod6};
+AudioFilterStateVariable *voiceFilters[NUM_VOICES] = {
+    &voiceFilter1, &voiceFilter2, &voiceFilter3, &voiceFilter4, &voiceFilter5, &voiceFilter6};
 
 float readPotNorm(int pin)
 {
@@ -87,6 +93,7 @@ void startVoice(int voiceIndex, int keyIndex, float octaveShift, float osc2Ratio
   detuneOscillators[voiceIndex]->frequency(baseFreq * osc2Ratio);
 
   envelopes[voiceIndex]->noteOn();
+  filterEnvelopes[voiceIndex]->noteOn();
   voices[voiceIndex].active = true;
   voices[voiceIndex].keyIndex = keyIndex;
   voices[voiceIndex].stamp = ++voiceStampCounter;
@@ -107,6 +114,7 @@ void releaseVoiceForKey(int keyIndex)
   }
 
   envelopes[voiceIndex]->noteOff();
+  filterEnvelopes[voiceIndex]->noteOff();
   voices[voiceIndex].active = false;
   voices[voiceIndex].keyIndex = -1;
   keyToVoice[keyIndex] = -1;
@@ -140,6 +148,7 @@ int allocateVoice()
   }
 
   envelopes[oldest]->noteOff();
+  filterEnvelopes[oldest]->noteOff();
   voices[oldest].active = false;
   voices[oldest].keyIndex = -1;
   return oldest;

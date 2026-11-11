@@ -2,31 +2,57 @@
 
 #include <Arduino.h>
 
-// Everything a knob can control. Values are stored normalized 0-1 in paramValues;
-// the *FromParam helpers turn them into real units.
+// Groups of params, for the assign menu and the overlay.
+enum ParamSection
+{
+  SECTION_ENVELOPE,
+  SECTION_FILTER,
+  SECTION_OSCILLATORS,
+  SECTION_LFO,
+  SECTION_EFFECTS,
+  SECTION_OUTPUT,
+  NUM_SECTIONS
+};
+
+extern const char *const sectionNames[NUM_SECTIONS];
+
+// Everything a knob can control, grouped by section in menu order. Values are stored normalized
+// 0-1 in paramValues; the *FromParam helpers turn them into real units. Patches store params by
+// key, so reordering these is safe.
 enum Param
 {
   PARAM_ATTACK,
   PARAM_DECAY,
   PARAM_SUSTAIN,
   PARAM_RELEASE,
-  PARAM_OCTAVE,
+
   PARAM_CUTOFF,
   PARAM_RESONANCE,
-  PARAM_REVERB,
-  PARAM_LFO_RATE,
-  PARAM_DETUNE,
+  PARAM_FILTER_ENV_AMOUNT,
+  PARAM_FILTER_ATTACK,
+  PARAM_FILTER_DECAY,
+  PARAM_FILTER_SUSTAIN,
+  PARAM_FILTER_RELEASE,
+
+  PARAM_OCTAVE,
   PARAM_OSC_MIX,
   PARAM_OSC2_TUNE,
+  PARAM_DETUNE,
+
+  PARAM_LFO_RATE,
+
+  PARAM_REVERB,
+
   PARAM_VOLUME,
   NUM_PARAMS
 };
 
 struct ParamDef
 {
-  const char *name;   // full name, for the overlay
+  const char *name;   // shown under the section name, so "Attack" can appear in two sections
   const char *label;  // three letters, for the controls list
   const char *key;    // saved in patches; never change it once patches use it
+  ParamSection section;
   float defaultValue; // normalized 0-1
   void (*format)(char *buf, size_t len, float value);
   bool inPatches = true; // false for settings that belong to the instrument, not the sound
@@ -57,6 +83,10 @@ float sustainLevelFromParam(float value);
 float releaseMsFromParam(float value);
 float cutoffHzFromParam(float value);
 float resonanceFromParam(float value);
+// The filter envelope can open the cutoff up by this many octaves at full amount.
+constexpr float FILTER_ENV_OCTAVES = 6.0f;
+float filterEnvOctavesFromParam(float value);
+float filterSustainLevelFromParam(float value);
 float reverbMixFromParam(float value); // 0 when the reverb is bypassed
 float lfoHzFromParam(float value);     // 0 when the LFO is off
 float detuneRatioFromParam(float value);

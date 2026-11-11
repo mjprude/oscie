@@ -10,45 +10,70 @@
 #include "patch.h"
 #include "screen.h"
 
+// clang-format off: the Audio System Design Tool only reads "//xy=" with no space
 // GUItool: begin automatically generated code
-AudioSynthWaveform waveform1; // xy=164,340
-AudioSynthWaveform waveform2; // xy=164,340
-AudioSynthWaveform waveform3; // xy=164,340
-AudioSynthWaveform waveform4; // xy=164,340
-AudioSynthWaveform waveform5; // xy=164,340
-AudioSynthWaveform waveform6; // xy=164,340
-AudioSynthWaveform detune1;   // dual-osc det
-AudioSynthWaveform detune2;   // dual-osc detune companion
-AudioSynthWaveform detune3;   // dual-osc detune companion
-AudioSynthWaveform detune4;   // dual-osc detune companion
-AudioSynthWaveform detune5;   // dual-osc detune companion
-AudioSynthWaveform detune6;   // dual-osc detune companion
-// Each voice's oscillator pair, summed before its envelope (an input only takes one connection).
-AudioMixer4 oscMix1;
-AudioMixer4 oscMix2;
-AudioMixer4 oscMix3;
-AudioMixer4 oscMix4;
-AudioMixer4 oscMix5;
-AudioMixer4 oscMix6;
-AudioEffectEnvelope envelope1;    // xy=352,262
-AudioEffectEnvelope envelope2;    // xy=352,262
-AudioEffectEnvelope envelope3;    // xy=352,262
-AudioEffectEnvelope envelope4;    // xy=352,262
-AudioEffectEnvelope envelope5;    // xy=352,262
-AudioEffectEnvelope envelope6;    // xy=352,262
-AudioMixer4 voiceMixA;            // xy=446,188
-AudioMixer4 voiceMixB;            // xy=446,324
-AudioMixer4 voiceMixMain;         // xy=533,258
-AudioSynthWaveformSine sine1;     // xy=545,436
-AudioEffectWaveshaper waveshape1; // xy=546,273
-AudioFilterStateVariable filter1; // xy=712,339
-AudioAmplifier amp1;              // xy=873,298
-AudioAmplifier reverbSend;        // level into the reverb, see reverbSendGain()
-AudioEffectFreeverb freeverb1;    // xy=904,158
-AudioMixer4 outMix;               // ch0 dry, ch1 reverb
-AudioAnalyzeFFT1024 fft1024_1;    // xy=1073,344
-AudioOutputI2S i2s1;              // xy=1239,171
-AudioOutputUSB usb1;              // xy=1239,235
+AudioSynthWaveform waveform1; //xy=100,90
+AudioSynthWaveform waveform2; //xy=100,200
+AudioSynthWaveform waveform3; //xy=100,310
+AudioSynthWaveform waveform4; //xy=100,420
+AudioSynthWaveform waveform5; //xy=100,530
+AudioSynthWaveform waveform6; //xy=100,640
+// detune1-6: each voice's second oscillator
+AudioSynthWaveform detune1; //xy=100,125
+AudioSynthWaveform detune2; //xy=100,235
+AudioSynthWaveform detune3; //xy=100,345
+AudioSynthWaveform detune4; //xy=100,455
+AudioSynthWaveform detune5; //xy=100,565
+AudioSynthWaveform detune6; //xy=100,675
+// Each voice's oscillator pair, summed before its filter (an input only takes one connection).
+AudioMixer4 oscMix1; //xy=280,105
+AudioMixer4 oscMix2; //xy=280,215
+AudioMixer4 oscMix3; //xy=280,325
+AudioMixer4 oscMix4; //xy=280,435
+AudioMixer4 oscMix5; //xy=280,545
+AudioMixer4 oscMix6; //xy=280,655
+// Each voice's filter, with its own envelope. The envelope shapes a constant 1 into a control
+// signal, which is mixed with the LFO into the filter's cutoff input.
+AudioSynthWaveformDc filterEnvDc; //xy=100,30
+AudioEffectEnvelope filterEnv1; //xy=280,165
+AudioEffectEnvelope filterEnv2; //xy=280,275
+AudioEffectEnvelope filterEnv3; //xy=280,385
+AudioEffectEnvelope filterEnv4; //xy=280,495
+AudioEffectEnvelope filterEnv5; //xy=280,605
+AudioEffectEnvelope filterEnv6; //xy=280,715
+// filterMod: ch0 filter envelope, ch1 LFO
+AudioMixer4 filterMod1; //xy=440,160
+AudioMixer4 filterMod2; //xy=440,270
+AudioMixer4 filterMod3; //xy=440,380
+AudioMixer4 filterMod4; //xy=440,490
+AudioMixer4 filterMod5; //xy=440,600
+AudioMixer4 filterMod6; //xy=440,710
+AudioFilterStateVariable voiceFilter1; //xy=600,120
+AudioFilterStateVariable voiceFilter2; //xy=600,230
+AudioFilterStateVariable voiceFilter3; //xy=600,340
+AudioFilterStateVariable voiceFilter4; //xy=600,450
+AudioFilterStateVariable voiceFilter5; //xy=600,560
+AudioFilterStateVariable voiceFilter6; //xy=600,670
+AudioEffectEnvelope envelope1; //xy=760,115
+AudioEffectEnvelope envelope2; //xy=760,225
+AudioEffectEnvelope envelope3; //xy=760,335
+AudioEffectEnvelope envelope4; //xy=760,445
+AudioEffectEnvelope envelope5; //xy=760,555
+AudioEffectEnvelope envelope6; //xy=760,665
+AudioMixer4 voiceMixA; //xy=930,280
+AudioMixer4 voiceMixB; //xy=930,590
+AudioMixer4 voiceMixMain; //xy=1090,435
+AudioSynthWaveformSine sine1; //xy=280,30
+AudioEffectWaveshaper waveshape1; //xy=1250,435
+AudioAmplifier amp1; //xy=1400,435
+// reverbSend: level into the reverb, see reverbSendGain()
+AudioAmplifier reverbSend; //xy=1550,380
+AudioEffectFreeverb freeverb1; //xy=1700,380
+// outMix: ch0 dry, ch1 reverb
+AudioMixer4 outMix; //xy=1850,435
+AudioAnalyzeFFT1024 fft1024_1; //xy=2020,500
+AudioOutputI2S i2s1; //xy=2020,380
+AudioOutputUSB usb1; //xy=2020,440
 AudioConnection patchCord1(waveform1, 0, oscMix1, 0);
 AudioConnection patchCord2(waveform2, 0, oscMix2, 0);
 AudioConnection patchCord3(waveform3, 0, oscMix3, 0);
@@ -61,12 +86,42 @@ AudioConnection patchCord9(detune3, 0, oscMix3, 1);
 AudioConnection patchCord10(detune4, 0, oscMix4, 1);
 AudioConnection patchCord11(detune5, 0, oscMix5, 1);
 AudioConnection patchCord12(detune6, 0, oscMix6, 1);
-AudioConnection patchCordOscMix1(oscMix1, envelope1);
-AudioConnection patchCordOscMix2(oscMix2, envelope2);
-AudioConnection patchCordOscMix3(oscMix3, envelope3);
-AudioConnection patchCordOscMix4(oscMix4, envelope4);
-AudioConnection patchCordOscMix5(oscMix5, envelope5);
-AudioConnection patchCordOscMix6(oscMix6, envelope6);
+AudioConnection patchCordOscMix1(oscMix1, 0, voiceFilter1, 0);
+AudioConnection patchCordOscMix2(oscMix2, 0, voiceFilter2, 0);
+AudioConnection patchCordOscMix3(oscMix3, 0, voiceFilter3, 0);
+AudioConnection patchCordOscMix4(oscMix4, 0, voiceFilter4, 0);
+AudioConnection patchCordOscMix5(oscMix5, 0, voiceFilter5, 0);
+AudioConnection patchCordOscMix6(oscMix6, 0, voiceFilter6, 0);
+AudioConnection patchCordFilterEnv1(filterEnvDc, filterEnv1);
+AudioConnection patchCordFilterEnv2(filterEnvDc, filterEnv2);
+AudioConnection patchCordFilterEnv3(filterEnvDc, filterEnv3);
+AudioConnection patchCordFilterEnv4(filterEnvDc, filterEnv4);
+AudioConnection patchCordFilterEnv5(filterEnvDc, filterEnv5);
+AudioConnection patchCordFilterEnv6(filterEnvDc, filterEnv6);
+AudioConnection patchCordFilterEnvMod1(filterEnv1, 0, filterMod1, 0);
+AudioConnection patchCordFilterEnvMod2(filterEnv2, 0, filterMod2, 0);
+AudioConnection patchCordFilterEnvMod3(filterEnv3, 0, filterMod3, 0);
+AudioConnection patchCordFilterEnvMod4(filterEnv4, 0, filterMod4, 0);
+AudioConnection patchCordFilterEnvMod5(filterEnv5, 0, filterMod5, 0);
+AudioConnection patchCordFilterEnvMod6(filterEnv6, 0, filterMod6, 0);
+AudioConnection patchCordLfoMod1(sine1, 0, filterMod1, 1);
+AudioConnection patchCordLfoMod2(sine1, 0, filterMod2, 1);
+AudioConnection patchCordLfoMod3(sine1, 0, filterMod3, 1);
+AudioConnection patchCordLfoMod4(sine1, 0, filterMod4, 1);
+AudioConnection patchCordLfoMod5(sine1, 0, filterMod5, 1);
+AudioConnection patchCordLfoMod6(sine1, 0, filterMod6, 1);
+AudioConnection patchCordFilterMod1(filterMod1, 0, voiceFilter1, 1);
+AudioConnection patchCordFilterMod2(filterMod2, 0, voiceFilter2, 1);
+AudioConnection patchCordFilterMod3(filterMod3, 0, voiceFilter3, 1);
+AudioConnection patchCordFilterMod4(filterMod4, 0, voiceFilter4, 1);
+AudioConnection patchCordFilterMod5(filterMod5, 0, voiceFilter5, 1);
+AudioConnection patchCordFilterMod6(filterMod6, 0, voiceFilter6, 1);
+AudioConnection patchCordVoiceFilter1(voiceFilter1, 0, envelope1, 0);
+AudioConnection patchCordVoiceFilter2(voiceFilter2, 0, envelope2, 0);
+AudioConnection patchCordVoiceFilter3(voiceFilter3, 0, envelope3, 0);
+AudioConnection patchCordVoiceFilter4(voiceFilter4, 0, envelope4, 0);
+AudioConnection patchCordVoiceFilter5(voiceFilter5, 0, envelope5, 0);
+AudioConnection patchCordVoiceFilter6(voiceFilter6, 0, envelope6, 0);
 AudioConnection patchCord13(envelope1, 0, voiceMixA, 0);
 AudioConnection patchCord14(envelope2, 0, voiceMixA, 1);
 AudioConnection patchCord15(envelope3, 0, voiceMixA, 2);
@@ -76,9 +131,7 @@ AudioConnection patchCord18(envelope6, 0, voiceMixB, 1);
 AudioConnection patchCord19(voiceMixA, 0, voiceMixMain, 0);
 AudioConnection patchCord20(voiceMixB, 0, voiceMixMain, 1);
 AudioConnection patchCord21(voiceMixMain, waveshape1);
-AudioConnection patchCord22(sine1, 0, filter1, 1);
-AudioConnection patchCord23(waveshape1, 0, filter1, 0);
-AudioConnection patchCord24(filter1, 0, amp1, 0);
+AudioConnection patchCord22(waveshape1, 0, amp1, 0);
 AudioConnection patchCord25(amp1, reverbSend);
 AudioConnection patchCord26(reverbSend, freeverb1);
 AudioConnection patchCord27(amp1, 0, outMix, 0);
@@ -88,10 +141,11 @@ AudioConnection patchCord30(outMix, 0, i2s1, 0);
 AudioConnection patchCord31(outMix, 0, i2s1, 1);
 AudioConnection patchCord32(outMix, 0, usb1, 0);
 AudioConnection patchCord33(outMix, 0, usb1, 1);
-AudioRecordQueue scopeQueue;
+AudioRecordQueue scopeQueue; //xy=2020,560
 AudioConnection patchCord34(outMix, 0, scopeQueue, 0);
-AudioControlSGTL5000 sgtl5000_1; // xy=300.5,404
+AudioControlSGTL5000 sgtl5000_1; //xy=2020,640
 // GUItool: end automatically generated code
+// clang-format on
 
 #define ENCODER_ADDR 0x36
 #define ENCODER_SWITCH_PIN 24 // seesaw pin wired to the encoder's push switch
@@ -323,14 +377,15 @@ int pickupHint(int control, float reading)
 
 // The encoder button's menus.
 // Assigning a knob: hold the button and move a knob to pick it, then turn the encoder to choose
-// its param and tap to confirm. The picked knob changes nothing until then. Params another knob
-// already drives aren't offered.
+// its param and tap to confirm. The list has every param under section headings and opens on the
+// knob's current param. The picked knob changes nothing until then. Params another knob already
+// drives aren't offered.
 // Patches: hold the button without moving a knob and let go, then pick Load or Save and a slot.
 enum class MenuState
 {
   Idle,
   Holding,      // button down, waiting for a knob to move or the button to come up
-  Selecting,    // knob picked, encoder chooses its param
+  Assigning,    // knob picked, encoder chooses its param
   PatchAction,  // Load / Save
   PatchSlot,    // which slot to load or save
   PatchConfirm, // overwrite a saved slot?
@@ -346,15 +401,18 @@ MenuState menuState = MenuState::Idle;
 uint32_t menuChangedMs = 0; // when the button went down (Holding), or the last input
 uint32_t menuRevision = 0;  // bumped whenever what the menu shows changes, so the screen redraws
 
-// The list on screen, in the states that show one.
+// The list on screen, in the states that show one. Headings can't be selected.
 constexpr int MAX_MENU_ITEMS = NUM_PATCH_SLOTS + 2;
 const char *menuItems[MAX_MENU_ITEMS];
+bool menuHeadings[MAX_MENU_ITEMS];
 int menuItemCount = 0;
 int menuSelected = 0;
 
+constexpr int MAX_ASSIGN_ITEMS = NUM_PARAMS + NUM_SECTIONS;
+
 int assignControl = SCREEN_CONTROL_NONE;
 bool assignHoldReleased = false; // the release that ends the picking hold doesn't confirm
-int assignParams[NUM_PARAMS];    // the param behind each item while Selecting
+int assignItems[MAX_ASSIGN_ITEMS]; // the param behind each item, or -1 for a heading
 
 enum PatchAction
 {
@@ -385,10 +443,29 @@ void setMenuState(MenuState state)
   ++menuRevision;
 }
 
-void moveMenuSelection(int32_t steps, bool wrap)
+void addMenuItem(const char *label, bool heading = false)
 {
-  menuSelected = wrap ? wrapIndex(menuSelected + steps, menuItemCount)
-                      : constrain(menuSelected + static_cast<int>(steps), 0, menuItemCount - 1);
+  menuHeadings[menuItemCount] = heading;
+  menuItems[menuItemCount++] = label;
+}
+
+// Steps over headings and stops at the ends of the list.
+void moveMenuSelection(int32_t steps)
+{
+  const int direction = steps > 0 ? 1 : -1;
+  for (int32_t n = abs(steps); n > 0; --n)
+  {
+    int next = menuSelected + direction;
+    while (next >= 0 && next < menuItemCount && menuHeadings[next])
+    {
+      next += direction;
+    }
+    if (next < 0 || next >= menuItemCount)
+    {
+      break;
+    }
+    menuSelected = next;
+  }
   menuChangedMs = millis();
   ++menuRevision;
 }
@@ -405,34 +482,59 @@ void showMenuMessage(const char *title, const char *line)
   setMenuState(MenuState::PatchMessage);
 }
 
+bool paramAvailableToAssign(int param)
+{
+  return controlOwningParam(param, assignControl) < 0;
+}
+
+void addAssignItem(const char *label, int param, bool heading = false)
+{
+  assignItems[menuItemCount] = param;
+  addMenuItem(label, heading);
+}
+
+// Every param this knob can take, under its section's heading, opening on the current param.
+// Sections with nothing available are left out.
 void showAssignList(int control)
 {
   assignControl = control;
   assignHoldReleased = false;
   menuItemCount = 0;
+  menuSelected = 0;
+  int lastSection = -1;
   for (int param = 0; param < NUM_PARAMS; ++param)
   {
-    if (controlOwningParam(param, control) < 0)
+    if (!paramAvailableToAssign(param))
     {
-      if (param == controlParam[control])
-      {
-        menuSelected = menuItemCount;
-      }
-      assignParams[menuItemCount] = param;
-      menuItems[menuItemCount++] = paramDefs[param].name;
+      continue;
     }
+    if (paramDefs[param].section != lastSection)
+    {
+      lastSection = paramDefs[param].section;
+      addAssignItem(sectionNames[lastSection], -1, true);
+    }
+    if (param == controlParam[control])
+    {
+      menuSelected = menuItemCount;
+    }
+    addAssignItem(paramDefs[param].name, param);
   }
-  setMenuState(MenuState::Selecting);
+  setMenuState(MenuState::Assigning);
+}
+
+// Leaves assign mode without changing the knob's param. It may have moved while it was picked.
+void cancelAssign()
+{
+  controlPickedUp[assignControl] = false;
+  setMenuState(MenuState::Idle);
 }
 
 void showPatchActions()
 {
-  static const char *const actions[] = {"Load", "Save", "Back"};
-  menuItemCount = 3;
-  for (int i = 0; i < menuItemCount; ++i)
-  {
-    menuItems[i] = actions[i];
-  }
+  menuItemCount = 0;
+  addMenuItem("Load");
+  addMenuItem("Save");
+  addMenuItem("Back");
   menuSelected = 0;
   setMenuState(MenuState::PatchAction);
 }
@@ -440,7 +542,7 @@ void showPatchActions()
 void addPatchItem(const char *label, int slot)
 {
   patchSlots[menuItemCount] = slot;
-  menuItems[menuItemCount++] = label;
+  addMenuItem(label);
 }
 
 // Load lists Init and the saved slots; Save lists every slot, marking the saved ones. Both open on
@@ -480,9 +582,9 @@ void showPatchConfirm(int slot)
   static char replaceLabel[12];
   snprintf(replaceLabel, sizeof(replaceLabel), "Replace %02d", slot);
   patchConfirmSlot = slot;
-  menuItems[0] = "Cancel";
-  menuItems[1] = replaceLabel;
-  menuItemCount = 2;
+  menuItemCount = 0;
+  addMenuItem("Cancel");
+  addMenuItem(replaceLabel);
   menuSelected = 0;
   setMenuState(MenuState::PatchConfirm);
 }
@@ -568,15 +670,15 @@ bool updateMenu(ButtonEvent button, int32_t encoderDelta, int changedControl)
     }
     return false;
 
-  case MenuState::Selecting:
+  case MenuState::Assigning:
     if (encoderDelta != 0)
     {
-      moveMenuSelection(encoderDelta, true);
+      moveMenuSelection(encoderDelta);
     }
 
     if (tapped && assignHoldReleased)
     {
-      controlParam[assignControl] = assignParams[menuSelected];
+      controlParam[assignControl] = assignItems[menuSelected];
       controlPickedUp[assignControl] = false;
       setMenuState(MenuState::Idle);
     }
@@ -587,16 +689,14 @@ bool updateMenu(ButtonEvent button, int32_t encoderDelta, int changedControl)
     }
     else if (menuTimedOut())
     {
-      // The knob may have moved while it was being picked.
-      controlPickedUp[assignControl] = false;
-      setMenuState(MenuState::Idle);
+      cancelAssign();
     }
     return false;
 
   case MenuState::PatchAction:
     if (encoderDelta != 0)
     {
-      moveMenuSelection(encoderDelta, false);
+      moveMenuSelection(encoderDelta);
     }
 
     if (tapped)
@@ -623,7 +723,7 @@ bool updateMenu(ButtonEvent button, int32_t encoderDelta, int changedControl)
   case MenuState::PatchSlot:
     if (encoderDelta != 0)
     {
-      moveMenuSelection(encoderDelta, false);
+      moveMenuSelection(encoderDelta);
     }
 
     if (tapped)
@@ -655,7 +755,7 @@ bool updateMenu(ButtonEvent button, int32_t encoderDelta, int changedControl)
   case MenuState::PatchConfirm:
     if (encoderDelta != 0)
     {
-      moveMenuSelection(encoderDelta, false);
+      moveMenuSelection(encoderDelta);
     }
 
     if (tapped)
@@ -693,7 +793,7 @@ bool controlDrivesParam(int control)
   {
   case MenuState::Holding:
     return false;
-  case MenuState::Selecting:
+  case MenuState::Assigning:
     return control != assignControl;
   default:
     return true;
@@ -722,6 +822,7 @@ MenuReadout menuReadout()
   default:
     readout.active = true;
     readout.items = menuItems;
+    readout.headings = menuHeadings;
     readout.itemCount = menuItemCount;
     readout.selected = menuSelected;
     break;
@@ -822,10 +923,17 @@ void runSerialCommand(char *line)
     return;
   }
 
+  if (strcmp(line, "cpu") == 0)
+  {
+    Serial.printf("Audio CPU %.1f%% (max %.1f%%), blocks %d (max %d)\n", AudioProcessorUsage(),
+                  AudioProcessorUsageMax(), AudioMemoryUsage(), AudioMemoryUsageMax());
+    return;
+  }
+
   char name[16];
   if (arg == nullptr || !patchNameFromArg(arg, name, sizeof(name)))
   {
-    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls");
+    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls, cpu");
     return;
   }
 
@@ -857,7 +965,7 @@ void runSerialCommand(char *line)
   }
   else
   {
-    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls");
+    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls, cpu");
   }
 }
 
@@ -1081,9 +1189,11 @@ void setup()
 
   updateWaveshape(0.0);
 
-  filter1.frequency(1200.0f);
-  filter1.resonance(1.1f);
-  filter1.octaveControl(4.0f);
+  filterEnvDc.amplitude(1.0f);
+  for (int i = 0; i < NUM_VOICES; ++i)
+  {
+    voiceFilters[i]->octaveControl(FILTER_ENV_OCTAVES);
+  }
 
   amp1.gain(0.90f);
   reverbSend.gain(0.0f);
@@ -1162,9 +1272,16 @@ void loop()
     sine1.amplitude(0.04f);
   }
 
-  filter1.frequency(cutoff);
-  filter1.resonance(resonance);
-  filter1.octaveControl(4.0f);
+  // The LFO used to swing a filter with octaveControl(4); scale it to keep the same depth.
+  const float lfoModGain = 4.0f / FILTER_ENV_OCTAVES;
+  const float filterEnvGain = filterEnvOctavesFromParam(paramValues[PARAM_FILTER_ENV_AMOUNT]) / FILTER_ENV_OCTAVES;
+  for (int i = 0; i < NUM_VOICES; ++i)
+  {
+    voiceFilters[i]->frequency(cutoff);
+    voiceFilters[i]->resonance(resonance);
+    filterMods[i]->gain(0, filterEnvGain);
+    filterMods[i]->gain(1, lfoModGain);
+  }
   freeverb1.roomsize(room);
   reverbSend.gain(reverbMix > 0.0f ? reverbSendGain(room) : 0.0f);
   outMix.gain(0, 1.0f - (0.5f * reverbMix));
@@ -1183,6 +1300,10 @@ void loop()
   float decayMs = decayMsFromParam(paramValues[PARAM_DECAY]);
   float sustainLevel = sustainLevelFromParam(paramValues[PARAM_SUSTAIN]);
   float releaseMs = releaseMsFromParam(paramValues[PARAM_RELEASE]);
+  float filterAttackMs = attackMsFromParam(paramValues[PARAM_FILTER_ATTACK]);
+  float filterDecayMs = decayMsFromParam(paramValues[PARAM_FILTER_DECAY]);
+  float filterSustainLevel = filterSustainLevelFromParam(paramValues[PARAM_FILTER_SUSTAIN]);
+  float filterReleaseMs = releaseMsFromParam(paramValues[PARAM_FILTER_RELEASE]);
 
   const WaveCombo &combo = waveCombos[waveComboIndex];
   const WaveReadout wave = {waveShapes[combo.primary].name, waveShapes[combo.primary].type,
@@ -1196,6 +1317,10 @@ void loop()
     envelopes[i]->decay(decayMs);
     envelopes[i]->sustain(sustainLevel);
     envelopes[i]->release(releaseMs);
+    filterEnvelopes[i]->attack(filterAttackMs);
+    filterEnvelopes[i]->decay(filterDecayMs);
+    filterEnvelopes[i]->sustain(filterSustainLevel);
+    filterEnvelopes[i]->release(filterReleaseMs);
 
     if (voices[i].active && voices[i].keyIndex >= 0)
     {

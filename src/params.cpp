@@ -55,6 +55,17 @@ float resonanceFromParam(float value)
   return 0.5f + (value * 8.0f);
 }
 
+float filterEnvOctavesFromParam(float value)
+{
+  return value * FILTER_ENV_OCTAVES;
+}
+
+// Unlike the amp envelope, the filter's sustain can go all the way to 0 or 1.
+float filterSustainLevelFromParam(float value)
+{
+  return value;
+}
+
 // Bottom of the range is fully dry; above that, the reverb raises both room size and wet level.
 float reverbMixFromParam(float value)
 {
@@ -125,6 +136,16 @@ void formatRelease(char *buf, size_t len, float value)
 void formatOctave(char *buf, size_t len, float value)
 {
   formatValue(buf, len, octaveShiftFromSlider(value), 2, "", true);
+}
+
+void formatFilterEnvAmount(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, filterEnvOctavesFromParam(value), 1, "oct", true);
+}
+
+void formatFilterSustain(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, filterSustainLevelFromParam(value), 2, "");
 }
 
 void formatCutoff(char *buf, size_t len, float value)
@@ -203,21 +224,35 @@ void formatOsc2Tune(char *buf, size_t len, float value)
   snprintf(buf, len, "%c%s", semitones > 0 ? '+' : '-', intervalNames[abs(semitones)]);
 }
 
-// Defaults match the startup values the synth used before params existed.
+const char *const sectionNames[NUM_SECTIONS] = {
+    "Envelope", "Filter", "Oscillators", "LFO", "Effects", "Output"};
+
+// Defaults match the startup values the synth used before params existed. The filter envelope
+// defaults to no amount, so it changes nothing until it's turned up.
 const ParamDef paramDefs[NUM_PARAMS] = {
-    {"Attack", "Atk", "attack", 0.004f, formatAttack},           // 5ms
-    {"Decay", "Dec", "decay", 0.07f, formatDecay},               // 80ms
-    {"Sustain", "Sus", "sustain", 0.667f, formatSustain},        // 0.65
-    {"Release", "Rel", "release", 0.038f, formatRelease},        // 200ms
-    {"Octave", "Oct", "octave", 0.5f, formatOctave},             // no shift
-    {"Cutoff", "Cut", "cutoff", 0.204f, formatCutoff},           // 1200Hz
-    {"Resonance", "Res", "resonance", 0.075f, formatResonance},  // 1.1
-    {"Reverb", "Rvb", "reverb", 0.0f, formatReverb},             // off
-    {"LFO Rate", "LFO", "lfo_rate", 0.0f, formatLfoRate},        // off
-    {"Detune", "Det", "detune", 0.03f, formatDetune},            // 3 cents, a slow beat
-    {"Osc Mix", "Mix", "osc_mix", 0.4f, formatOscMix},           // 60/40, the balance before this was a param
-    {"Osc 2 Tune", "Tun", "osc2_tune", 0.5f, formatOsc2Tune},    // unison
-    {"Volume", "Vol", "volume", 0.792f, formatVolume, false},    // -10dB
+    {"Attack", "Atk", "attack", SECTION_ENVELOPE, 0.004f, formatAttack},    // 5ms
+    {"Decay", "Dec", "decay", SECTION_ENVELOPE, 0.07f, formatDecay},        // 80ms
+    {"Sustain", "Sus", "sustain", SECTION_ENVELOPE, 0.667f, formatSustain}, // 0.65
+    {"Release", "Rel", "release", SECTION_ENVELOPE, 0.038f, formatRelease}, // 200ms
+
+    {"Cutoff", "Cut", "cutoff", SECTION_FILTER, 0.204f, formatCutoff},                       // 1200Hz
+    {"Resonance", "Res", "resonance", SECTION_FILTER, 0.075f, formatResonance},              // 1.1
+    {"Env Amount", "FEn", "filter_env_amount", SECTION_FILTER, 0.0f, formatFilterEnvAmount}, // off
+    {"Attack", "FAt", "filter_attack", SECTION_FILTER, 0.004f, formatAttack},                // 5ms
+    {"Decay", "FDe", "filter_decay", SECTION_FILTER, 0.2f, formatDecay},                     // 210ms
+    {"Sustain", "FSu", "filter_sustain", SECTION_FILTER, 0.5f, formatFilterSustain},         // 0.5
+    {"Release", "FRe", "filter_release", SECTION_FILTER, 0.038f, formatRelease},             // 200ms
+
+    {"Octave", "Oct", "octave", SECTION_OSCILLATORS, 0.5f, formatOctave},          // no shift
+    {"Osc Mix", "Mix", "osc_mix", SECTION_OSCILLATORS, 0.4f, formatOscMix},        // 60/40
+    {"Osc 2 Tune", "Tun", "osc2_tune", SECTION_OSCILLATORS, 0.5f, formatOsc2Tune}, // unison
+    {"Detune", "Det", "detune", SECTION_OSCILLATORS, 0.03f, formatDetune},         // 3 cents
+
+    {"Rate", "LFO", "lfo_rate", SECTION_LFO, 0.0f, formatLfoRate}, // off
+
+    {"Reverb", "Rvb", "reverb", SECTION_EFFECTS, 0.0f, formatReverb}, // off
+
+    {"Volume", "Vol", "volume", SECTION_OUTPUT, 0.792f, formatVolume, false}, // -10dB
 };
 
 void paramsBegin()

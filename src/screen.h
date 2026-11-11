@@ -17,8 +17,9 @@ struct MenuReadout
   bool active;
   uint32_t revision; // changes whenever the content does
 
-  // List, when items is set.
+  // List, when items is set. headings, if set, marks section headings, drawn small between lines.
   const char *const *items;
+  const bool *headings;
   int itemCount;
   int selected;
 
