@@ -55,6 +55,10 @@ struct ParamDef
   const char *key;    // saved in patches; never change it once patches use it
   ParamSection section;
   float defaultValue; // normalized 0-1
+  // Patches store real units (ms, Hz, octaves...), so a saved sound survives a change to a
+  // param's range. These convert between the normalized value and those units.
+  float (*toUnits)(float value);
+  float (*fromUnits)(float units);
   void (*format)(char *buf, size_t len, float value);
   bool inPatches = true; // false for settings that belong to the instrument, not the sound
 };

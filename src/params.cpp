@@ -236,36 +236,155 @@ void formatOsc2Tune(char *buf, size_t len, float value)
   snprintf(buf, len, "%c%s", semitones > 0 ? '+' : '-', intervalNames[abs(semitones)]);
 }
 
+// Inverses of the *FromParam helpers, for loading patches. Where the bottom of a range means
+// "off", any value above off maps to just above it, so it stays on.
+constexpr float JUST_ABOVE_OFF = 0.011f;
+
+float paramFromAttackMs(float ms)
+{
+  return (ms - 1.0f) / 1000.0f;
+}
+
+float paramFromDecayMs(float ms)
+{
+  return (ms - 10.0f) / 1000.0f;
+}
+
+float paramFromSustainLevel(float level)
+{
+  return (level - 0.05f) / 0.90f;
+}
+
+float paramFromReleaseMs(float ms)
+{
+  return (ms - 10.0f) / 5000.0f;
+}
+
+float paramFromCutoffHz(float hz)
+{
+  return (hz - 220.0f) / 4800.0f;
+}
+
+float paramFromResonance(float resonance)
+{
+  return (resonance - 0.5f) / 8.0f;
+}
+
+float paramFromFilterEnvOctaves(float octaves)
+{
+  return octaves / FILTER_ENV_OCTAVES;
+}
+
+float paramFromFilterSustainLevel(float level)
+{
+  return level;
+}
+
+float octaveShiftFromParam(float value)
+{
+  return octaveShiftFromSlider(value);
+}
+
+float paramFromOctaveShift(float octaves)
+{
+  return (octaves + 2.0f) / 4.0f;
+}
+
+float paramFromOsc2Level(float level)
+{
+  return level;
+}
+
+float osc2SemitonesFloatFromParam(float value)
+{
+  return static_cast<float>(osc2SemitonesFromParam(value));
+}
+
+float paramFromOsc2Semitones(float semitones)
+{
+  return (semitones + OSC2_TUNE_RANGE) / (2.0f * OSC2_TUNE_RANGE);
+}
+
+float detuneCentsFromParam(float value)
+{
+  return 1200.0f * log2f(detuneRatioFromParam(value));
+}
+
+float paramFromDetuneCents(float cents)
+{
+  return cents / 100.0f;
+}
+
+float paramFromLfoHz(float hz)
+{
+  return (hz <= 0.0f) ? 0.0f : max((hz - 0.10f) / 4.0f, JUST_ABOVE_OFF);
+}
+
+float paramFromLfoOctaves(float octaves)
+{
+  return octaves / LFO_MAX_OCTAVES;
+}
+
+float paramFromReverbMix(float mix)
+{
+  return (mix <= 0.0f) ? 0.0f : max(mix, JUST_ABOVE_OFF);
+}
+
+float identity(float value)
+{
+  return value;
+}
+
 const char *const sectionNames[NUM_SECTIONS] = {
     "Envelope", "Filter", "Oscillators", "LFO", "Effects", "Output"};
 
 // Defaults match the startup values the synth used before params existed. The filter envelope
 // defaults to no amount, so it changes nothing until it's turned up.
 const ParamDef paramDefs[NUM_PARAMS] = {
-    {"Attack", "Atk", "attack", SECTION_ENVELOPE, 0.004f, formatAttack},    // 5ms
-    {"Decay", "Dec", "decay", SECTION_ENVELOPE, 0.07f, formatDecay},        // 80ms
-    {"Sustain", "Sus", "sustain", SECTION_ENVELOPE, 0.667f, formatSustain}, // 0.65
-    {"Release", "Rel", "release", SECTION_ENVELOPE, 0.038f, formatRelease}, // 200ms
+    {"Attack", "Atk", "attack", SECTION_ENVELOPE, 0.004f, // 5ms
+     attackMsFromParam, paramFromAttackMs, formatAttack},
+    {"Decay", "Dec", "decay", SECTION_ENVELOPE, 0.07f, // 80ms
+     decayMsFromParam, paramFromDecayMs, formatDecay},
+    {"Sustain", "Sus", "sustain", SECTION_ENVELOPE, 0.667f, // 0.65
+     sustainLevelFromParam, paramFromSustainLevel, formatSustain},
+    {"Release", "Rel", "release", SECTION_ENVELOPE, 0.038f, // 200ms
+     releaseMsFromParam, paramFromReleaseMs, formatRelease},
 
-    {"Cutoff", "Cut", "cutoff", SECTION_FILTER, 0.204f, formatCutoff},                       // 1200Hz
-    {"Resonance", "Res", "resonance", SECTION_FILTER, 0.075f, formatResonance},              // 1.1
-    {"Env Amount", "FEn", "filter_env_amount", SECTION_FILTER, 0.0f, formatFilterEnvAmount}, // off
-    {"Attack", "FAt", "filter_attack", SECTION_FILTER, 0.004f, formatAttack},                // 5ms
-    {"Decay", "FDe", "filter_decay", SECTION_FILTER, 0.2f, formatDecay},                     // 210ms
-    {"Sustain", "FSu", "filter_sustain", SECTION_FILTER, 0.5f, formatFilterSustain},         // 0.5
-    {"Release", "FRe", "filter_release", SECTION_FILTER, 0.038f, formatRelease},             // 200ms
+    {"Cutoff", "Cut", "cutoff", SECTION_FILTER, 0.204f, // 1200Hz
+     cutoffHzFromParam, paramFromCutoffHz, formatCutoff},
+    {"Resonance", "Res", "resonance", SECTION_FILTER, 0.075f, // 1.1
+     resonanceFromParam, paramFromResonance, formatResonance},
+    {"Env Amount", "FEn", "filter_env_amount", SECTION_FILTER, 0.0f, // off
+     filterEnvOctavesFromParam, paramFromFilterEnvOctaves, formatFilterEnvAmount},
+    {"Attack", "FAt", "filter_attack", SECTION_FILTER, 0.004f, // 5ms
+     attackMsFromParam, paramFromAttackMs, formatAttack},
+    {"Decay", "FDe", "filter_decay", SECTION_FILTER, 0.2f, // 210ms
+     decayMsFromParam, paramFromDecayMs, formatDecay},
+    {"Sustain", "FSu", "filter_sustain", SECTION_FILTER, 0.5f, // 0.5
+     filterSustainLevelFromParam, paramFromFilterSustainLevel, formatFilterSustain},
+    {"Release", "FRe", "filter_release", SECTION_FILTER, 0.038f, // 200ms
+     releaseMsFromParam, paramFromReleaseMs, formatRelease},
 
-    {"Octave", "Oct", "octave", SECTION_OSCILLATORS, 0.5f, formatOctave},          // no shift
-    {"Osc Mix", "Mix", "osc_mix", SECTION_OSCILLATORS, 0.4f, formatOscMix},        // 60/40
-    {"Osc 2 Tune", "Tun", "osc2_tune", SECTION_OSCILLATORS, 0.5f, formatOsc2Tune}, // unison
-    {"Detune", "Det", "detune", SECTION_OSCILLATORS, 0.03f, formatDetune},         // 3 cents
+    {"Octave", "Oct", "octave", SECTION_OSCILLATORS, 0.5f, // no shift
+     octaveShiftFromParam, paramFromOctaveShift, formatOctave},
+    {"Osc Mix", "Mix", "osc_mix", SECTION_OSCILLATORS, 0.4f, // 60/40
+     osc2LevelFromParam, paramFromOsc2Level, formatOscMix},
+    {"Osc 2 Tune", "Tun", "osc2_tune", SECTION_OSCILLATORS, 0.5f, // unison
+     osc2SemitonesFloatFromParam, paramFromOsc2Semitones, formatOsc2Tune},
+    {"Detune", "Det", "detune", SECTION_OSCILLATORS, 0.03f, // 3 cents
+     detuneCentsFromParam, paramFromDetuneCents, formatDetune},
 
-    {"Rate", "LFO", "lfo_rate", SECTION_LFO, 0.0f, formatLfoRate},        // off
-    {"Amount", "LAm", "lfo_amount", SECTION_LFO, 0.08f, formatLfoAmount}, // 0.16 octave, the old fixed depth
+    {"Rate", "LFO", "lfo_rate", SECTION_LFO, 0.0f, // off
+     lfoHzFromParam, paramFromLfoHz, formatLfoRate},
+    {"Amount", "LAm", "lfo_amount", SECTION_LFO, 0.08f, // 0.16 octave, the old fixed depth
+     lfoOctavesFromParam, paramFromLfoOctaves, formatLfoAmount},
 
-    {"Reverb", "Rvb", "reverb", SECTION_EFFECTS, 0.0f, formatReverb}, // off
+    {"Reverb", "Rvb", "reverb", SECTION_EFFECTS, 0.0f, // off
+     reverbMixFromParam, paramFromReverbMix, formatReverb},
 
-    {"Volume", "Vol", "volume", SECTION_OUTPUT, 0.792f, formatVolume, false}, // -10dB
+    // Not saved in patches, so it needs no unit conversion.
+    {"Volume", "Vol", "volume", SECTION_OUTPUT, 0.792f, // -10dB
+     identity, identity, formatVolume, false},
 };
 
 void paramsBegin()
