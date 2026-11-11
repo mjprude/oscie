@@ -45,6 +45,7 @@ enum Param
   PARAM_REVERB,
   PARAM_DELAY_TIME,
   PARAM_DELAY_MIX,
+  PARAM_DELAY_FEEDBACK,
 
   PARAM_VOLUME,
   NUM_PARAMS
@@ -136,6 +137,9 @@ constexpr float DELAY_MIN_MS = 20.0f;
 constexpr float DELAY_MAX_MS = 1000.0f; // AudioMemory in synthBegin() has room for this
 float delayMsFromParam(float value);
 float delayMixFromParam(float value); // 0 when the delay is off
+// How much of each echo comes back as the next. Kept below 1 so the echoes always die away.
+constexpr float DELAY_MAX_FEEDBACK = 0.9f;
+float delayFeedbackFromParam(float value);
 float lfoHzFromParam(float value);     // 0 when the LFO is off
 // The LFO's depth, 0-1. Each destination scales it to its own range (see LfoDest).
 float lfoDepthFromParam(float value);

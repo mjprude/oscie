@@ -72,9 +72,12 @@ AudioAmplifier amp1; //xy=1400,435
 AudioAmplifier reverbSend; //xy=1550,380
 AudioEffectFreeverb freeverb1; //xy=1700,380
 // Delay: delayFeedback mixes the input (ch0) with the delay's own output (ch1), so each echo
-// repeats quieter. When the time changes, delayFade0 and delayFade1 crossfade between the line's
+// repeats quieter. The repeats go through delayTone, a low-pass that darkens each pass, and
+// everything entering the line goes through delayLimiter, which rounds off long, loud tails. When the time changes, delayFade0 and delayFade1 crossfade between the line's
 // taps 0 and 1, and delayTaps sums them.
-AudioMixer4 delayFeedback; //xy=1550,500
+AudioMixer4 delayFeedback; //xy=1400,560
+AudioEffectWaveshaper delayLimiter; //xy=1550,560
+AudioFilterBiquad delayTone; //xy=1850,640
 AudioEffectDelay delayLine; //xy=1700,500
 AudioEffectFade delayFade0; //xy=1850,500
 AudioEffectFade delayFade1; //xy=1850,560
@@ -164,12 +167,14 @@ AudioConnection patchCord26(reverbSend, freeverb1);
 AudioConnection patchCord27(amp1, 0, outMix, 0);
 AudioConnection patchCord28(freeverb1, 0, outMix, 1);
 AudioConnection patchCordDelayIn(amp1, 0, delayFeedback, 0);
-AudioConnection patchCordDelayLine(delayFeedback, 0, delayLine, 0);
+AudioConnection patchCordDelayLimiter(delayFeedback, 0, delayLimiter, 0);
+AudioConnection patchCordDelayLine(delayLimiter, 0, delayLine, 0);
 AudioConnection patchCordDelayTap0(delayLine, 0, delayFade0, 0);
 AudioConnection patchCordDelayTap1(delayLine, 1, delayFade1, 0);
 AudioConnection patchCordDelayFade0(delayFade0, 0, delayTaps, 0);
 AudioConnection patchCordDelayFade1(delayFade1, 0, delayTaps, 1);
-AudioConnection patchCordDelayRepeat(delayTaps, 0, delayFeedback, 1);
+AudioConnection patchCordDelayTone(delayTaps, 0, delayTone, 0);
+AudioConnection patchCordDelayRepeat(delayTone, 0, delayFeedback, 1);
 AudioConnection patchCordDelayOut(delayTaps, 0, outMix, 2);
 AudioConnection patchCord30(outMix, 0, i2s1, 0);
 AudioConnection patchCord31(outMix, 0, i2s1, 1);
@@ -370,8 +375,31 @@ void synthNoteOff(int key)
   }
 }
 
-// How much of each echo comes back as the next one.
-constexpr float DELAY_FEEDBACK = 0.4f;
+// The repeats lose treble above this on every pass, like a tape or analog delay.
+constexpr float DELAY_TONE_HZ = 4000.0f;
+
+// delayFeedback runs both its inputs at half level, and delayLimiter doubles them back: linear up
+// to the knee, then easing into full scale. That gives the sum room to go over full scale without
+// the mixer hard-clipping it. Built once, since shape() reallocates its table under the audio
+// interrupt.
+constexpr float DELAY_LIMITER_KNEE = 0.7f;
+
+void buildDelayLimiter()
+{
+  constexpr int TABLE_SIZE = 257;
+  static float table[TABLE_SIZE];
+  for (int i = 0; i < TABLE_SIZE; i++)
+  {
+    const float x = (((float)i / (TABLE_SIZE - 1)) * 2.0f - 1.0f) * 2.0f;
+    const float magnitude = fabsf(x);
+    const float shaped =
+        (magnitude <= DELAY_LIMITER_KNEE)
+            ? magnitude
+            : DELAY_LIMITER_KNEE + (1.0f - DELAY_LIMITER_KNEE) * tanhf((magnitude - DELAY_LIMITER_KNEE) / (1.0f - DELAY_LIMITER_KNEE));
+    table[i] = copysignf(shaped, x);
+  }
+  delayLimiter.shape(table, TABLE_SIZE);
+}
 
 // Moving a tap's delay time jumps its read position, which clicks. So a new time goes on the tap
 // that isn't being heard, and the two taps' fades cross over DELAY_FADE_MS. The fades ramp in the
@@ -502,8 +530,9 @@ void synthBegin()
   freeverb1.roomsize(REVERB_MIN_ROOM);
   freeverb1.damping(0.25f);
 
-  delayFeedback.gain(0, 1.0f);
-  delayFeedback.gain(1, DELAY_FEEDBACK);
+  delayFeedback.gain(0, 0.5f);
+  buildDelayLimiter();
+  delayTone.setLowpass(0, DELAY_TONE_HZ, 0.707f);
   delayLine.delay(DELAY_HISTORY_TAP, DELAY_MAX_MS);
 }
 
@@ -584,6 +613,7 @@ void synthUpdate()
   outMix.gain(2, delayMix);
 
   updateDelayTime(delayMsFromParam(soundValues[PARAM_DELAY_TIME]));
+  delayFeedback.gain(1, 0.5f * delayFeedbackFromParam(soundValues[PARAM_DELAY_FEEDBACK])); // see buildDelayLimiter()
 
   // Each call is a few I2C transfers, so ignore single-step jitter from the knob.
   static int lastVolumeStep = -1;

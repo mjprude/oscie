@@ -124,6 +124,11 @@ float delayMixFromParam(float value)
   return (value <= 0.01f) ? 0.0f : value;
 }
 
+float delayFeedbackFromParam(float value)
+{
+  return value * DELAY_MAX_FEEDBACK;
+}
+
 float lfoHzFromParam(float value)
 {
   return (value <= 0.01f) ? 0.0f : LFO_MIN_HZ * powf(LFO_MAX_HZ / LFO_MIN_HZ, value);
@@ -262,6 +267,11 @@ void formatDelayMix(char *buf, size_t len, float value)
   {
     snprintf(buf, len, "off");
   }
+}
+
+void formatDelayFeedback(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, delayFeedbackFromParam(value) * 100.0f, 0, "%");
 }
 
 void formatDetune(char *buf, size_t len, float value)
@@ -403,6 +413,16 @@ float paramFromDelayMix(float mix)
   return (mix <= 0.0f) ? 0.0f : max(mix, JUST_ABOVE_OFF);
 }
 
+float delayFeedbackPercentFromParam(float value)
+{
+  return delayFeedbackFromParam(value) * 100.0f;
+}
+
+float paramFromDelayFeedbackPercent(float percent)
+{
+  return percent / 100.0f / DELAY_MAX_FEEDBACK;
+}
+
 float paramFromReverbMix(float mix)
 {
   return (mix <= 0.0f) ? 0.0f : max(mix, JUST_ABOVE_OFF);
@@ -465,6 +485,8 @@ const ParamDef paramDefs[NUM_PARAMS] = {
      delayMsFromParam, paramFromDelayMs, formatDelayTime},
     {"Delay Mix", "DlM", "delay_mix", SECTION_EFFECTS, 0.0f, // off
      delayMixFromParam, paramFromDelayMix, formatDelayMix},
+    {"Delay Fdbk", "DlF", "delay_feedback", SECTION_EFFECTS, 0.444f, // 40%, the old fixed amount
+     delayFeedbackPercentFromParam, paramFromDelayFeedbackPercent, formatDelayFeedback},
 
     // Not saved in patches, so it needs no unit conversion.
     {"Volume", "Vol", "volume", SECTION_OUTPUT, 0.792f, // -10dB
