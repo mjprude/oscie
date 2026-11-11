@@ -262,21 +262,27 @@ float waveShapeValue(short type, float phase)
   }
 }
 
-void drawEye(int centerX, short type)
+// A few cycles of a waveform shape, centered on (centerX, centerY).
+void drawWave(int centerX, int centerY, int width, int halfHeight, float cycles, short type)
 {
-  const int left = centerX - EYE_WIDTH / 2;
+  const int left = centerX - width / 2;
   int prevY = 0;
-  for (int i = 0; i <= EYE_WIDTH; ++i)
+  for (int i = 0; i <= width; ++i)
   {
-    const float cycles = (static_cast<float>(i) / EYE_WIDTH) * EYE_CYCLES;
-    const float phase = cycles - floorf(cycles);
-    const int y = EYE_CENTER_Y - static_cast<int>(roundf(waveShapeValue(type, phase) * EYE_HALF_HEIGHT));
+    const float position = (static_cast<float>(i) / width) * cycles;
+    const float phase = position - floorf(position);
+    const int y = centerY - static_cast<int>(roundf(waveShapeValue(type, phase) * halfHeight));
     if (i > 0)
     {
       display.drawLine(left + i - 1, prevY, left + i, y, SSD1306_WHITE);
     }
     prevY = y;
   }
+}
+
+void drawEye(int centerX, short type)
+{
+  drawWave(centerX, EYE_CENTER_Y, EYE_WIDTH, EYE_HALF_HEIGHT, EYE_CYCLES, type);
 }
 
 void renderFace(const WaveReadout &wave)
@@ -354,6 +360,143 @@ void screenShowControlsFor(uint32_t ms)
   forceRedraw = true;
 }
 
+// Startup: the oscillator shapes fly in from the corners, crash in the middle and explode. Runs
+// on elapsed time, so it takes the same time however fast frames go out.
+constexpr uint32_t INTRO_FLY_MS = 800;
+constexpr uint32_t INTRO_FLASH_MS = 120;
+constexpr uint32_t INTRO_EXPLODE_MS = 1000;
+constexpr int INTRO_DEBRIS = 28;
+
+// A lumpy ring around (centerX, centerY): the radius wobbles with angle, and the wobble turns a
+// little as the ring grows, so successive rings don't sit exactly parallel.
+void drawShockwave(int centerX, int centerY, float radius)
+{
+  constexpr int SEGMENTS = 40;
+  const float turn = radius * 0.02f;
+  int prevX = 0;
+  int prevY = 0;
+  for (int i = 0; i <= SEGMENTS; ++i)
+  {
+    const float angle = 2.0f * PI * i / SEGMENTS;
+    const float r = radius * (1.0f + 0.14f * sinf(3.0f * angle + turn) + 0.07f * sinf(7.0f * angle - 2.0f * turn));
+    const int x = centerX + static_cast<int>(cosf(angle) * r);
+    const int y = centerY + static_cast<int>(sinf(angle) * r * 0.6f);
+    if (i > 0)
+    {
+      display.drawLine(prevX, prevY, x, y, SSD1306_WHITE);
+    }
+    prevX = x;
+    prevY = y;
+  }
+}
+
+void playIntro()
+{
+  static const short shapes[] = {WAVEFORM_SQUARE, WAVEFORM_SAWTOOTH, WAVEFORM_TRIANGLE, WAVEFORM_SINE};
+  constexpr int WAVE_WIDTH = 24;
+  constexpr int WAVE_HALF_HEIGHT = 5;
+  const int centerX = SCREEN_WIDTH / 2;
+  const int centerY = SCREEN_HEIGHT / 2;
+  const int startX[] = {WAVE_WIDTH / 2, SCREEN_WIDTH - WAVE_WIDTH / 2, WAVE_WIDTH / 2, SCREEN_WIDTH - WAVE_WIDTH / 2};
+  const int startY[] = {WAVE_HALF_HEIGHT, WAVE_HALF_HEIGHT, SCREEN_HEIGHT - 1 - WAVE_HALF_HEIGHT,
+                        SCREEN_HEIGHT - 1 - WAVE_HALF_HEIGHT};
+
+  // Debris directions, speeds and lifetimes, from a fixed pseudo-random sequence so it looks the
+  // same every time. Squashed vertically to suit the wide screen.
+  float debrisX[INTRO_DEBRIS];
+  float debrisY[INTRO_DEBRIS];
+  float debrisSpeed[INTRO_DEBRIS];
+  float debrisLife[INTRO_DEBRIS];
+  uint32_t seed = 101;
+  auto random01 = [&seed]()
+  {
+    seed = seed * 1664525u + 1013904223u;
+    return (seed >> 8) / 16777216.0f;
+  };
+  for (int i = 0; i < INTRO_DEBRIS; ++i)
+  {
+    const float angle = 2.0f * PI * (i + 0.6f * random01()) / INTRO_DEBRIS;
+    debrisX[i] = cosf(angle);
+    debrisY[i] = sinf(angle) * 0.6f;
+    debrisSpeed[i] = 0.5f + 0.5f * random01();
+    debrisLife[i] = 0.55f + 0.45f * random01();
+  }
+
+  // Each frame's shockwave stays on screen, so the rings build up as it expands.
+  constexpr int MAX_RINGS = 48;
+  float ringRadii[MAX_RINGS];
+  int ringCount = 0;
+
+  const uint32_t start = millis();
+  while (true)
+  {
+    const uint32_t t = millis() - start;
+    display.clearDisplay();
+
+    if (t < INTRO_FLY_MS)
+    {
+      // Speeding up as they close in.
+      const float p = static_cast<float>(t) / INTRO_FLY_MS;
+      const float travel = p * p;
+      for (int i = 0; i < 4; ++i)
+      {
+        const int x = startX[i] + static_cast<int>((centerX - startX[i]) * travel);
+        const int y = startY[i] + static_cast<int>((centerY - startY[i]) * travel);
+        drawWave(x, y, WAVE_WIDTH, WAVE_HALF_HEIGHT, 2.0f, shapes[i]);
+      }
+    }
+    else if (t < INTRO_FLY_MS + INTRO_FLASH_MS)
+    {
+      const float p = static_cast<float>(t - INTRO_FLY_MS) / INTRO_FLASH_MS;
+      display.fillCircle(centerX, centerY, 4 + static_cast<int>(p * 18.0f), SSD1306_WHITE);
+    }
+    else if (t < INTRO_FLY_MS + INTRO_FLASH_MS + INTRO_EXPLODE_MS)
+    {
+      // Fast at first, then slowing: a shockwave that leaves its rings behind, and debris that
+      // streaks, then dots, then winks out.
+      const float p = static_cast<float>(t - INTRO_FLY_MS - INTRO_FLASH_MS) / INTRO_EXPLODE_MS;
+      const float out = 1.0f - (1.0f - p) * (1.0f - p);
+      const float radius = 6.0f + out * 110.0f;
+      if (ringCount < MAX_RINGS && (ringCount == 0 || radius - ringRadii[ringCount - 1] >= 2.0f))
+      {
+        ringRadii[ringCount++] = radius;
+      }
+      for (int i = 0; i < ringCount; ++i)
+      {
+        drawShockwave(centerX, centerY, ringRadii[i]);
+      }
+      for (int i = 0; i < INTRO_DEBRIS; ++i)
+      {
+        if (p >= debrisLife[i])
+        {
+          continue;
+        }
+        const float distance = out * debrisSpeed[i] * 75.0f;
+        const int x = centerX + static_cast<int>(debrisX[i] * distance);
+        const int y = centerY + static_cast<int>(debrisY[i] * distance);
+        if (p < 0.35f)
+        {
+          display.drawLine(x, y, x - static_cast<int>(debrisX[i] * 4.0f), y - static_cast<int>(debrisY[i] * 4.0f),
+                           SSD1306_WHITE);
+        }
+        else
+        {
+          display.drawPixel(x, y, SSD1306_WHITE);
+        }
+      }
+    }
+    else
+    {
+      break;
+    }
+
+    display.display();
+  }
+
+  display.clearDisplay();
+  display.display();
+}
+
 bool screenBegin()
 {
   if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR, false, false))
@@ -364,29 +507,7 @@ bool screenBegin()
   }
 
   Serial.println("OLED initialized");
-  display.clearDisplay();
-  display.setTextSize(1);
-  display.setTextColor(SSD1306_WHITE);
-  display.setCursor(0, 0);
-  display.println("Synth-101");
-  display.println("OLED OK");
-  display.display();
-
-  delay(250);
-  display.clearDisplay();
-  display.fillScreen(SSD1306_WHITE);
-  display.display();
-  delay(250);
-  display.clearDisplay();
-  display.fillRect(16, 16, 96, 32, SSD1306_WHITE);
-  display.display();
-  delay(250);
-  display.clearDisplay();
-  display.setTextSize(2);
-  display.setTextColor(SSD1306_WHITE);
-  display.setCursor(18, 20);
-  display.println("OK");
-  display.display();
+  playIntro();
 
   screenReady = true;
   if (screenMode == ScreenMode::Scope)
