@@ -60,13 +60,25 @@ void onNoteOn(uint8_t channel, uint8_t note, uint8_t velocity)
   }
   else
   {
-    synthNoteOn(note);
+    synthNoteOn(note, velocity / 127.0f);
   }
 }
 
 void onNoteOff(uint8_t channel, uint8_t note, uint8_t velocity)
 {
   synthNoteOff(note);
+}
+
+bool logging = false;
+
+void setMidiLogging(bool on)
+{
+  logging = on;
+}
+
+bool midiLogging()
+{
+  return logging;
 }
 
 void midiBegin()
@@ -80,6 +92,11 @@ void pollMidi()
 {
   while (usbMIDI.read())
   {
-    // read() calls the handlers above.
+    // read() has already called the handlers above.
+    if (logging)
+    {
+      Serial.printf("MIDI in: type 0x%02X ch %d data %d %d\n", usbMIDI.getType(), usbMIDI.getChannel(),
+                    usbMIDI.getData1(), usbMIDI.getData2());
+    }
   }
 }

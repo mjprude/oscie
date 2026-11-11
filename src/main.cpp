@@ -87,7 +87,7 @@ void loop()
 
     if (keyDown[k] && !prevKeyDown[k])
     {
-      synthNoteOn(note);
+      synthNoteOn(note, 1.0f); // the keys have no velocity
       sendMidiNote(note, true);
     }
 

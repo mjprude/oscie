@@ -13,7 +13,11 @@ void sendMidiNote(int note, bool noteOn);
 // doesn't flood the port.
 void sendMidiCCIfChanged(uint8_t ccNumber, float normalized);
 
-// Incoming notes on any channel play the synth; velocity is ignored for now. Call midiBegin() once
-// and pollMidi() every loop.
+// Incoming notes on any channel play the synth, at their velocity. Call midiBegin() once and
+// pollMidi() every loop.
 void midiBegin();
 void pollMidi();
+
+// Prints every message received over USB MIDI to serial, for checking what's arriving.
+void setMidiLogging(bool on);
+bool midiLogging();

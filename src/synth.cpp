@@ -355,16 +355,27 @@ int allocateVoice()
   return oldest;
 }
 
+// Each oscillator's level at full velocity.
+constexpr float OSC_LEVEL = 0.24f;
+
 // Equal temperament, tuned to concert A.
 constexpr float TUNING_A4_HZ = 440.0f;
 constexpr int MIDI_NOTE_A4 = 69;
 
-void synthNoteOn(int note)
+// Velocity sets the level in decibels, from -VELOCITY_RANGE_DB at the softest to full at the
+// hardest, so even the softest notes are audible. (General MIDI's curve, velocity squared, goes
+// down to -84dB, which is silent in practice.)
+constexpr float VELOCITY_RANGE_DB = 30.0f;
+
+void synthNoteOn(int note, float velocity)
 {
+  const float level = OSC_LEVEL * powf(10.0f, -VELOCITY_RANGE_DB * (1.0f - velocity) / 20.0f);
   const float frequency = TUNING_A4_HZ * powf(2.0f, (note - MIDI_NOTE_A4) / 12.0f);
   const int voice = allocateVoice();
   voices[voice] = {true, note, frequency, ++voiceStampCounter};
   setVoicePitch(voice);
+  oscillators[voice]->amplitude(level);
+  detuneOscillators[voice]->amplitude(level);
   envelopes[voice]->noteOn();
   filterEnvelopes[voice]->noteOn();
 }
@@ -510,9 +521,9 @@ void synthBegin()
   buildWaveCombos();
   for (int i = 0; i < NUM_VOICES; ++i)
   {
-    oscillators[i]->amplitude(0.24f);
+    oscillators[i]->amplitude(OSC_LEVEL);
     oscillators[i]->frequencyModulation(LFO_PITCH_OCTAVES);
-    detuneOscillators[i]->amplitude(0.24f); // matches the primary; Osc Mix balances them
+    detuneOscillators[i]->amplitude(OSC_LEVEL); // matches the primary; Osc Mix balances them
     detuneOscillators[i]->frequencyModulation(LFO_PITCH_OCTAVES);
     voiceFilters[i]->octaveControl(FILTER_ENV_OCTAVES);
   }
