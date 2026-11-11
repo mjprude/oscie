@@ -15,6 +15,7 @@ enum class MenuState
 constexpr uint32_t MENU_HOLD_MS = 300;      // a press longer than this is a hold, not a tap
 constexpr uint32_t MENU_TIMEOUT_MS = 30000; // menus close after this long without input
 constexpr uint32_t MENU_MESSAGE_MS = 1000;
+constexpr uint32_t MENU_LONG_PRESS_MS = 600; // holding this long on a list item is a long press
 
 MenuState menuState = MenuState::Idle;
 uint32_t menuChangedMs = 0; // when the button went down (Holding), or the last input
@@ -46,11 +47,16 @@ int listValues[MAX_LIST_ITEMS];
 int listCount = 0;
 int listSelected = 0;
 void (*listOnTap)(int value) = nullptr;
+void (*listOnLongPress)(int value) = nullptr; // optional; fires as soon as the press is long enough
+
+bool listButtonDown = false;
+uint32_t listPressedMs = 0;
 
 // While assigning, the knob being assigned. It's held back from its param, and needs pickup once
 // the menu closes.
 int listHeldControl = -1;
-// While assigning, the release that ends the picking hold doesn't count as a tap.
+// The next release doesn't count as a tap: while assigning, the one that ends the picking hold;
+// after a long press, the one that ends it.
 bool listIgnoreRelease = false;
 
 void beginList(const char *title, void (*onTap)(int value))
@@ -59,6 +65,7 @@ void beginList(const char *title, void (*onTap)(int value))
   listOnTap = onTap;
   listCount = 0;
   listSelected = 0;
+  listOnLongPress = nullptr;
   listHeldControl = -1;
   listIgnoreRelease = false;
 }
@@ -155,61 +162,25 @@ void showAssignList(int control)
 }
 
 // --- Patches page ---
+// Every slot, saved ones marked. Tapping a saved slot loads it, tapping an empty one saves the
+// current sound there, and a long press on a saved one offers to overwrite it.
 
-enum PatchAction
-{
-  PATCH_LOAD,
-  PATCH_SAVE,
-};
-
-constexpr int PATCH_INIT = 0; // the Init item in the Load list; slots are 1 up
-
-PatchAction patchAction = PATCH_LOAD;
 bool patchSlotSaved[NUM_PATCH_SLOTS + 1];
 int currentPatchSlot = 0; // the last slot loaded or saved, 0 for none
 
-void showPatchSlots(PatchAction action);
-
-void onPatchActionTap(int action)
-{
-  if (action == LIST_BACK)
-  {
-    closeMenu();
-  }
-  else
-  {
-    showPatchSlots(static_cast<PatchAction>(action));
-  }
-}
-
-void showPatchActions()
-{
-  beginList("Patches", onPatchActionTap);
-  addListItem("Load", PATCH_LOAD);
-  addListItem("Save", PATCH_SAVE);
-  addListItem("Back", LIST_BACK);
-  showList();
-}
+void showPatches();
 
 void loadPatchSlot(int slot)
 {
   Patch patch;
+  char name[16];
   char line[24];
-  if (slot == PATCH_INIT)
+  patchSlotName(name, sizeof(name), slot);
+  snprintf(line, sizeof(line), "Slot %02d", slot);
+  if (!loadPatch(name, patch))
   {
-    patchDefaults(patch);
-    strlcpy(line, "Init", sizeof(line));
-  }
-  else
-  {
-    char name[16];
-    patchSlotName(name, sizeof(name), slot);
-    snprintf(line, sizeof(line), "Slot %02d", slot);
-    if (!loadPatch(name, patch))
-    {
-      showMessage("Failed", line);
-      return;
-    }
+    showMessage("Failed", line);
+    return;
   }
   applyPatch(patch);
   currentPatchSlot = slot;
@@ -238,7 +209,7 @@ void onReplaceTap(int slot)
 {
   if (slot == LIST_BACK)
   {
-    showPatchSlots(PATCH_SAVE);
+    showPatches();
   }
   else
   {
@@ -246,7 +217,7 @@ void onReplaceTap(int slot)
   }
 }
 
-void showPatchConfirm(int slot)
+void showReplaceConfirm(int slot)
 {
   static char replaceLabel[12];
   snprintf(replaceLabel, sizeof(replaceLabel), "Replace %02d", slot);
@@ -256,19 +227,15 @@ void showPatchConfirm(int slot)
   showList();
 }
 
-void onPatchSlotTap(int slot)
+void onPatchTap(int slot)
 {
   if (slot == LIST_BACK)
   {
-    showPatchActions();
-  }
-  else if (patchAction == PATCH_LOAD)
-  {
-    loadPatchSlot(slot);
+    closeMenu();
   }
   else if (patchSlotSaved[slot])
   {
-    showPatchConfirm(slot);
+    loadPatchSlot(slot);
   }
   else
   {
@@ -276,30 +243,32 @@ void onPatchSlotTap(int slot)
   }
 }
 
-// Load lists Init and the saved slots; Save lists every slot, marking the saved ones. Both open on
-// the current patch's slot if it's in the list.
-void showPatchSlots(PatchAction action)
+// On a saved slot, offers to overwrite it; anywhere else, the same as a tap.
+void onPatchLongPress(int slot)
+{
+  if (slot != LIST_BACK && patchSlotSaved[slot])
+  {
+    showReplaceConfirm(slot);
+  }
+  else
+  {
+    onPatchTap(slot);
+  }
+}
+
+// Opens on the current patch's slot, or the first slot.
+void showPatches()
 {
   static char labels[NUM_PATCH_SLOTS + 1][12];
-  patchAction = action;
   listSavedSlots(patchSlotSaved);
 
-  beginList(action == PATCH_LOAD ? "Load" : "Save", onPatchSlotTap);
+  beginList("Patches", onPatchTap);
+  listOnLongPress = onPatchLongPress;
   addListItem("Back", LIST_BACK);
-  if (action == PATCH_LOAD)
-  {
-    addListItem("Init", PATCH_INIT);
-  }
   listSelected = 1;
-
   for (int slot = 1; slot <= NUM_PATCH_SLOTS; ++slot)
   {
-    if (action == PATCH_LOAD && !patchSlotSaved[slot])
-    {
-      continue;
-    }
-    snprintf(labels[slot], sizeof(labels[slot]), (action == PATCH_SAVE && patchSlotSaved[slot]) ? "%02d saved" : "%02d",
-             slot);
+    snprintf(labels[slot], sizeof(labels[slot]), patchSlotSaved[slot] ? "%02d saved" : "%02d", slot);
     const int item = addListItem(labels[slot], slot);
     if (slot == currentPatchSlot)
     {
@@ -313,7 +282,7 @@ void openPatchesPage()
 {
   if (patchesReady())
   {
-    showPatchActions();
+    showPatches();
   }
   else
   {
@@ -462,6 +431,16 @@ bool updateMenu(const ControlsInput &input)
       moveListSelection(input.encoderDelta);
     }
 
+    if (input.button == ButtonEvent::Pressed)
+    {
+      listButtonDown = true;
+      listPressedMs = millis();
+    }
+    else if (tapped)
+    {
+      listButtonDown = false;
+    }
+
     if (tapped && !listIgnoreRelease)
     {
       listOnTap(listValues[listSelected]);
@@ -470,6 +449,14 @@ bool updateMenu(const ControlsInput &input)
     {
       listIgnoreRelease = listIgnoreRelease && !tapped;
       menuChangedMs = millis();
+    }
+    else if (listButtonDown && listOnLongPress && !listIgnoreRelease &&
+             millis() - listPressedMs >= MENU_LONG_PRESS_MS)
+    {
+      // Acts while still held; the release that follows is ignored, by whatever list the long
+      // press opened (so this comes after the call, since opening a list resets the flag).
+      listOnLongPress(listValues[listSelected]);
+      listIgnoreRelease = true;
     }
     else if (millis() - menuChangedMs >= MENU_TIMEOUT_MS)
     {
