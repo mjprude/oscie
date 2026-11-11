@@ -40,6 +40,7 @@ enum Param
   PARAM_DETUNE,
 
   PARAM_LFO_RATE,
+  PARAM_LFO_AMOUNT,
 
   PARAM_REVERB,
 
@@ -89,6 +90,9 @@ float filterEnvOctavesFromParam(float value);
 float filterSustainLevelFromParam(float value);
 float reverbMixFromParam(float value); // 0 when the reverb is bypassed
 float lfoHzFromParam(float value);     // 0 when the LFO is off
+// How far the LFO swings the filter cutoff either way, in octaves.
+constexpr float LFO_MAX_OCTAVES = 2.0f;
+float lfoOctavesFromParam(float value);
 float detuneRatioFromParam(float value);
 float osc2LevelFromParam(float value); // the primary gets 1 minus this
 constexpr int OSC2_TUNE_RANGE = 19; // semitones either way: an octave and a fifth

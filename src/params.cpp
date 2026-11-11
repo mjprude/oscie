@@ -77,6 +77,11 @@ float lfoHzFromParam(float value)
   return (value <= 0.01f) ? 0.0f : 0.10f + (value * 4.0f);
 }
 
+float lfoOctavesFromParam(float value)
+{
+  return value * LFO_MAX_OCTAVES;
+}
+
 // 0 to 100 cents.
 float detuneRatioFromParam(float value)
 {
@@ -184,6 +189,13 @@ void formatLfoRate(char *buf, size_t len, float value)
   }
 }
 
+// Octaves either way of the cutoff. Short enough for the overlay's big text.
+void formatLfoAmount(char *buf, size_t len, float value)
+{
+  const float octaves = lfoOctavesFromParam(value);
+  formatValue(buf, len, octaves, octaves < 1.0f ? 2 : 1, "oct");
+}
+
 void formatDetune(char *buf, size_t len, float value)
 {
   const float cents = 1200.0f * log2f(detuneRatioFromParam(value));
@@ -248,7 +260,8 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Osc 2 Tune", "Tun", "osc2_tune", SECTION_OSCILLATORS, 0.5f, formatOsc2Tune}, // unison
     {"Detune", "Det", "detune", SECTION_OSCILLATORS, 0.03f, formatDetune},         // 3 cents
 
-    {"Rate", "LFO", "lfo_rate", SECTION_LFO, 0.0f, formatLfoRate}, // off
+    {"Rate", "LFO", "lfo_rate", SECTION_LFO, 0.0f, formatLfoRate},        // off
+    {"Amount", "LAm", "lfo_amount", SECTION_LFO, 0.08f, formatLfoAmount}, // 0.16 octave, the old fixed depth
 
     {"Reverb", "Rvb", "reverb", SECTION_EFFECTS, 0.0f, formatReverb}, // off
 

@@ -1269,11 +1269,11 @@ void loop()
     lfoPhase += (2.0f * PI / 60.0f) * lfoSpeed;
     lfoValue = sinf(lfoPhase);
     sine1.frequency(lfoSpeed);
-    sine1.amplitude(0.04f);
+    sine1.amplitude(1.0f);
   }
 
-  // The LFO used to swing a filter with octaveControl(4); scale it to keep the same depth.
-  const float lfoModGain = 4.0f / FILTER_ENV_OCTAVES;
+  // The filters' control input spans FILTER_ENV_OCTAVES, so scale each source's octaves into it.
+  const float lfoModGain = lfoOctavesFromParam(paramValues[PARAM_LFO_AMOUNT]) / FILTER_ENV_OCTAVES;
   const float filterEnvGain = filterEnvOctavesFromParam(paramValues[PARAM_FILTER_ENV_AMOUNT]) / FILTER_ENV_OCTAVES;
   for (int i = 0; i < NUM_VOICES; ++i)
   {
