@@ -1,0 +1,41 @@
+#pragma once
+
+#include <Arduino.h>
+
+#include "params.h"
+
+// The knobs (S1-S4, P1-P4), the encoder and its push switch.
+
+enum class ButtonEvent
+{
+  None,
+  Pressed,
+  Released,
+};
+
+// One loop's input.
+struct ControlsInput
+{
+  float readings[NUM_CONTROLS]; // 0-1, in S1-S4, P1-P4 order
+  int changedControl;           // the knob that moved the most, or SCREEN_CONTROL_NONE
+  ButtonEvent button;           // debounced
+  int32_t encoderDelta;         // detents turned since the last read
+};
+
+// Starts the encoder and sets up the knobs' ADC.
+void controlsBegin();
+
+// Reads everything, and sends each knob's MIDI CC.
+ControlsInput readControls();
+
+// Feeds each knob's reading into its param, through pickup: a knob that needs pickup leaves its
+// param alone until it reaches the param's value, so nothing jumps. Knobs that mayDrive turns
+// down are skipped. The first call only records where the knobs are.
+void applyControls(const ControlsInput &input, bool (*mayDrive)(int control));
+
+// After a knob gets a new param, or its param gets a new value, it has to pick it up again.
+void controlNeedsPickup(int control);
+void allControlsNeedPickup();
+
+// Which way the changed knob has to move to pick up its param: 1 up, -1 down, 0 if it has.
+int pickupHint(const ControlsInput &input);
