@@ -2,6 +2,9 @@
 
 #include <SD.h>
 
+#include "controls.h"
+#include "synth.h"
+
 constexpr const char *PATCH_DIR = "/patches";
 // Values are stored in real units (see ParamDef::toUnits). Version 1 stored normalized 0-1
 // values and is no longer read.
@@ -315,4 +318,102 @@ void listPatches(Print &out)
     entry.close();
   }
   dir.close();
+}
+
+// --- The current sound ---
+
+void capturePatch(Patch &patch)
+{
+  memcpy(patch.paramValues, paramValues, sizeof(patch.paramValues));
+  memcpy(patch.controlParam, controlParam, sizeof(patch.controlParam));
+  synthWaveText(patch.wave, sizeof(patch.wave));
+  memcpy(patch.lfoTargets, lfoTargets, sizeof(patch.lfoTargets));
+}
+
+// The knobs stay where they are physically, so each one has to pick up its new value.
+void applyPatch(const Patch &patch)
+{
+  for (int i = 0; i < NUM_PARAMS; ++i)
+  {
+    if (paramDefs[i].inPatches)
+    {
+      paramValues[i] = patch.paramValues[i];
+    }
+  }
+  memcpy(controlParam, patch.controlParam, sizeof(controlParam));
+  memcpy(lfoTargets, patch.lfoTargets, sizeof(lfoTargets));
+  synthSetWaveText(patch.wave);
+  allControlsNeedPickup();
+}
+
+// last_used: the current sound, saved once it has stopped changing for a while so turning a knob
+// doesn't write to the card on every step, and loaded at startup. Checked a few times a second.
+constexpr uint32_t LAST_USED_SAVE_DELAY_MS = 5000;
+constexpr uint32_t LAST_USED_CHECK_MS = 250;
+constexpr float PATCH_CHANGE_THRESHOLD = 0.01f; // ignores knob noise
+
+Patch lastUsedSaved;   // what's on the card
+Patch lastUsedPending; // the sound as of the last change
+uint32_t lastUsedChangedMs = 0;
+
+bool patchesDiffer(const Patch &a, const Patch &b)
+{
+  for (int i = 0; i < NUM_PARAMS; ++i)
+  {
+    if (paramDefs[i].inPatches && fabsf(a.paramValues[i] - b.paramValues[i]) > PATCH_CHANGE_THRESHOLD)
+    {
+      return true;
+    }
+  }
+  return memcmp(a.controlParam, b.controlParam, sizeof(a.controlParam)) != 0 || strcmp(a.wave, b.wave) != 0 ||
+         memcmp(a.lfoTargets, b.lfoTargets, sizeof(a.lfoTargets)) != 0;
+}
+
+void updateLastUsed()
+{
+  static uint32_t lastCheckMs = 0;
+  const uint32_t now = millis();
+  if (!patchesReady() || now - lastCheckMs < LAST_USED_CHECK_MS)
+  {
+    return;
+  }
+  lastCheckMs = now;
+
+  Patch current;
+  capturePatch(current);
+  if (patchesDiffer(current, lastUsedPending))
+  {
+    lastUsedPending = current;
+    lastUsedChangedMs = now;
+  }
+  else if (now - lastUsedChangedMs >= LAST_USED_SAVE_DELAY_MS && patchesDiffer(lastUsedPending, lastUsedSaved))
+  {
+    if (savePatch(LAST_USED_PATCH, lastUsedPending))
+    {
+      lastUsedSaved = lastUsedPending;
+      Serial.println("Saved last used patch");
+    }
+    else
+    {
+      lastUsedChangedMs = now; // try again after another delay
+      Serial.println("Saving last used patch failed");
+    }
+  }
+}
+
+// Loads last_used if there is one; the knobs then pick up its values.
+void restoreLastUsed()
+{
+  Patch patch;
+  if (loadPatch(LAST_USED_PATCH, patch))
+  {
+    applyPatch(patch);
+    Serial.println("Restored last used patch");
+  }
+  else if (patchesReady())
+  {
+    Serial.println("No last used patch");
+  }
+  capturePatch(lastUsedSaved);
+  lastUsedPending = lastUsedSaved;
 }

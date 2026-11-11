@@ -43,3 +43,16 @@ void listSavedSlots(bool saved[NUM_PATCH_SLOTS + 1]);
 void listPatches(Print &out);
 
 void patchSlotName(char *buf, size_t len, int slot);
+
+// How long the controls list shows after a patch loads.
+constexpr uint32_t PATCH_CONTROLS_MS = 5000;
+
+// The current sound (params, knob layout, wave pair, LFO targets) as a patch, and back. Applying
+// one leaves every knob needing pickup, since the knobs stay where they physically are.
+void capturePatch(Patch &patch);
+void applyPatch(const Patch &patch);
+
+// last_used is the current sound, saved a few seconds after it stops changing and loaded at
+// startup. Call restoreLastUsed() once after patchesBegin(), and updateLastUsed() every loop.
+void restoreLastUsed();
+void updateLastUsed();
