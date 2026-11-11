@@ -43,6 +43,8 @@ enum Param
   PARAM_LFO_AMOUNT,
 
   PARAM_REVERB,
+  PARAM_DELAY_TIME,
+  PARAM_DELAY_MIX,
 
   PARAM_VOLUME,
   NUM_PARAMS
@@ -130,6 +132,10 @@ constexpr float FILTER_ENV_OCTAVES = 6.0f;
 float filterEnvOctavesFromParam(float value);
 float filterSustainLevelFromParam(float value);
 float reverbMixFromParam(float value); // 0 when the reverb is bypassed
+constexpr float DELAY_MIN_MS = 20.0f;
+constexpr float DELAY_MAX_MS = 1000.0f; // AudioMemory in synthBegin() has room for this
+float delayMsFromParam(float value);
+float delayMixFromParam(float value); // 0 when the delay is off
 float lfoHzFromParam(float value);     // 0 when the LFO is off
 // The LFO's depth, 0-1. Each destination scales it to its own range (see LfoDest).
 float lfoDepthFromParam(float value);

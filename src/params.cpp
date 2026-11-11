@@ -112,6 +112,18 @@ float reverbMixFromParam(float value)
 constexpr float LFO_MIN_HZ = 0.05f;
 constexpr float LFO_MAX_HZ = 80.0f;
 
+// Exponential, so short delays get as much of the knob as long ones.
+float delayMsFromParam(float value)
+{
+  return DELAY_MIN_MS * powf(DELAY_MAX_MS / DELAY_MIN_MS, value);
+}
+
+// Bottom of the range is off, like the reverb.
+float delayMixFromParam(float value)
+{
+  return (value <= 0.01f) ? 0.0f : value;
+}
+
 float lfoHzFromParam(float value)
 {
   return (value <= 0.01f) ? 0.0f : LFO_MIN_HZ * powf(LFO_MAX_HZ / LFO_MIN_HZ, value);
@@ -232,6 +244,24 @@ void formatLfoRate(char *buf, size_t len, float value)
 void formatLfoAmount(char *buf, size_t len, float value)
 {
   formatValue(buf, len, lfoDepthFromParam(value) * 100.0f, 0, "%");
+}
+
+void formatDelayTime(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, delayMsFromParam(value), 0, "ms");
+}
+
+void formatDelayMix(char *buf, size_t len, float value)
+{
+  const float mix = delayMixFromParam(value);
+  if (mix > 0.0f)
+  {
+    formatValue(buf, len, mix * 100.0f, 0, "%");
+  }
+  else
+  {
+    snprintf(buf, len, "off");
+  }
 }
 
 void formatDetune(char *buf, size_t len, float value)
@@ -363,6 +393,16 @@ float paramFromLfoDepthPercent(float percent)
   return percent / 100.0f;
 }
 
+float paramFromDelayMs(float ms)
+{
+  return logf(ms / DELAY_MIN_MS) / logf(DELAY_MAX_MS / DELAY_MIN_MS);
+}
+
+float paramFromDelayMix(float mix)
+{
+  return (mix <= 0.0f) ? 0.0f : max(mix, JUST_ABOVE_OFF);
+}
+
 float paramFromReverbMix(float mix)
 {
   return (mix <= 0.0f) ? 0.0f : max(mix, JUST_ABOVE_OFF);
@@ -421,6 +461,10 @@ const ParamDef paramDefs[NUM_PARAMS] = {
 
     {"Reverb", "Rvb", "reverb", SECTION_EFFECTS, 0.0f, // off
      reverbMixFromParam, paramFromReverbMix, formatReverb},
+    {"Delay Time", "DlT", "delay_time", SECTION_EFFECTS, 0.692f, // 300ms
+     delayMsFromParam, paramFromDelayMs, formatDelayTime},
+    {"Delay Mix", "DlM", "delay_mix", SECTION_EFFECTS, 0.0f, // off
+     delayMixFromParam, paramFromDelayMix, formatDelayMix},
 
     // Not saved in patches, so it needs no unit conversion.
     {"Volume", "Vol", "volume", SECTION_OUTPUT, 0.792f, // -10dB

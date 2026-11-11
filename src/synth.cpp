@@ -71,7 +71,15 @@ AudioAmplifier amp1; //xy=1400,435
 // reverbSend: level into the reverb, see reverbSendGain()
 AudioAmplifier reverbSend; //xy=1550,380
 AudioEffectFreeverb freeverb1; //xy=1700,380
-// outMix: ch0 dry, ch1 reverb
+// Delay: delayFeedback mixes the input (ch0) with the delay's own output (ch1), so each echo
+// repeats quieter. When the time changes, delayFade0 and delayFade1 crossfade between the line's
+// taps 0 and 1, and delayTaps sums them.
+AudioMixer4 delayFeedback; //xy=1550,500
+AudioEffectDelay delayLine; //xy=1700,500
+AudioEffectFade delayFade0; //xy=1850,500
+AudioEffectFade delayFade1; //xy=1850,560
+AudioMixer4 delayTaps; //xy=2020,700
+// outMix: ch0 dry, ch1 reverb, ch2 delay
 AudioMixer4 outMix; //xy=1850,435
 AudioOutputI2S i2s1; //xy=2020,380
 AudioOutputUSB usb1; //xy=2020,440
@@ -155,6 +163,14 @@ AudioConnection patchCord25(amp1, reverbSend);
 AudioConnection patchCord26(reverbSend, freeverb1);
 AudioConnection patchCord27(amp1, 0, outMix, 0);
 AudioConnection patchCord28(freeverb1, 0, outMix, 1);
+AudioConnection patchCordDelayIn(amp1, 0, delayFeedback, 0);
+AudioConnection patchCordDelayLine(delayFeedback, 0, delayLine, 0);
+AudioConnection patchCordDelayTap0(delayLine, 0, delayFade0, 0);
+AudioConnection patchCordDelayTap1(delayLine, 1, delayFade1, 0);
+AudioConnection patchCordDelayFade0(delayFade0, 0, delayTaps, 0);
+AudioConnection patchCordDelayFade1(delayFade1, 0, delayTaps, 1);
+AudioConnection patchCordDelayRepeat(delayTaps, 0, delayFeedback, 1);
+AudioConnection patchCordDelayOut(delayTaps, 0, outMix, 2);
 AudioConnection patchCord30(outMix, 0, i2s1, 0);
 AudioConnection patchCord31(outMix, 0, i2s1, 1);
 AudioConnection patchCord32(outMix, 0, usb1, 0);
@@ -354,6 +370,55 @@ void synthNoteOff(int key)
   }
 }
 
+// How much of each echo comes back as the next one.
+constexpr float DELAY_FEEDBACK = 0.4f;
+
+// Moving a tap's delay time jumps its read position, which clicks. So a new time goes on the tap
+// that isn't being heard, and the two taps' fades cross over DELAY_FADE_MS. The fades ramp in the
+// audio code, so they stay smooth even when the loop is slowed by screen redraws.
+constexpr uint32_t DELAY_FADE_MS = 50;
+// Unconnected, but held at the longest time so the line always keeps a full DELAY_MAX_MS of
+// history: a tap moved to a longer time then reads real audio rather than a gap.
+constexpr int DELAY_HISTORY_TAP = 7;
+
+AudioEffectFade *const delayFades[2] = {&delayFade0, &delayFade1};
+
+void updateDelayTime(float ms)
+{
+  static int heardTap = 0;
+  static float tapMs[2] = {-1.0f, -1.0f};
+  static bool fading = false;
+  static uint32_t fadeStartMs = 0;
+
+  if (fading)
+  {
+    // The fades themselves run in the audio code; this just waits for them to finish.
+    if (millis() - fadeStartMs >= DELAY_FADE_MS + 5)
+    {
+      delayLine.disable(heardTap);
+      heardTap = 1 - heardTap;
+      fading = false;
+    }
+  }
+  else if (tapMs[heardTap] < 0.0f)
+  {
+    // The first time, nothing is playing yet, so set it directly.
+    delayLine.delay(heardTap, ms);
+    tapMs[heardTap] = ms;
+    delayFades[1 - heardTap]->fadeOut(0);
+  }
+  else if (fabsf(ms - tapMs[heardTap]) > 0.01f * ms) // ignore knob noise
+  {
+    const int nextTap = 1 - heardTap;
+    delayLine.delay(nextTap, ms);
+    tapMs[nextTap] = ms;
+    delayFades[heardTap]->fadeOut(DELAY_FADE_MS);
+    delayFades[nextTap]->fadeIn(DELAY_FADE_MS);
+    fadeStartMs = millis();
+    fading = true;
+  }
+}
+
 // Freeverb's comb filters ring louder as room size (feedback) goes up, and with several notes
 // held they saturate inside the effect and crackle. Scale the send into the reverb by the combs'
 // power gain so the level stays roughly constant across the room-size range.
@@ -401,7 +466,8 @@ void buildSaturationCurve()
 
 void synthBegin()
 {
-  AudioMemory(120);
+  // Most of this is the delay line: DELAY_MAX_MS needs about 345 blocks of 2.9ms each.
+  AudioMemory(500);
 
   sgtl5000_1.enable();
   // The headphone amp sits at 0dB; the Volume param works through the DAC, which ramps smoothly.
@@ -435,6 +501,10 @@ void synthBegin()
   reverbSend.gain(0.0f);
   freeverb1.roomsize(REVERB_MIN_ROOM);
   freeverb1.damping(0.25f);
+
+  delayFeedback.gain(0, 1.0f);
+  delayFeedback.gain(1, DELAY_FEEDBACK);
+  delayLine.delay(DELAY_HISTORY_TAP, DELAY_MAX_MS);
 }
 
 void synthUpdate()
@@ -507,8 +577,13 @@ void synthUpdate()
   }
   freeverb1.roomsize(room);
   reverbSend.gain(reverbMix > 0.0f ? reverbSendGain(room) : 0.0f);
-  outMix.gain(0, 1.0f - (0.5f * reverbMix));
+  // Each effect pulls the dry level down a little as it comes up, as the reverb always has.
+  const float delayMix = delayMixFromParam(soundValues[PARAM_DELAY_MIX]);
+  outMix.gain(0, (1.0f - 0.5f * reverbMix) * (1.0f - 0.5f * delayMix));
   outMix.gain(1, reverbMix);
+  outMix.gain(2, delayMix);
+
+  updateDelayTime(delayMsFromParam(soundValues[PARAM_DELAY_TIME]));
 
   // Each call is a few I2C transfers, so ignore single-step jitter from the knob.
   static int lastVolumeStep = -1;
