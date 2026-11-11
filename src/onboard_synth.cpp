@@ -340,6 +340,7 @@ enum class MenuState
 constexpr uint32_t MENU_HOLD_MS = 300;      // a press longer than this is a hold, not a tap
 constexpr uint32_t MENU_TIMEOUT_MS = 30000; // menus close after this long without input
 constexpr uint32_t MENU_MESSAGE_MS = 1000;
+constexpr uint32_t PATCH_CONTROLS_MS = 5000; // the controls list shows this long after a load
 
 MenuState menuState = MenuState::Idle;
 uint32_t menuChangedMs = 0; // when the button went down (Holding), or the last input
@@ -496,6 +497,7 @@ void loadPatchSlot(int slot)
     applyPatch(patch);
     currentPatchSlot = 0;
     showMenuMessage("Loaded", "Init");
+    screenShowControlsFor(MENU_MESSAGE_MS + PATCH_CONTROLS_MS);
     return;
   }
 
@@ -510,6 +512,7 @@ void loadPatchSlot(int slot)
   applyPatch(patch);
   currentPatchSlot = slot;
   showMenuMessage("Loaded", line);
+  screenShowControlsFor(MENU_MESSAGE_MS + PATCH_CONTROLS_MS);
 }
 
 void savePatchSlot(int slot)
@@ -837,6 +840,7 @@ void runSerialCommand(char *line)
     if (loadPatch(name, patch))
     {
       applyPatch(patch);
+      screenShowControlsFor(PATCH_CONTROLS_MS);
       Serial.println("Loaded");
     }
     else
@@ -879,6 +883,77 @@ void pollSerialCommands()
       line[length++] = c;
     }
   }
+}
+
+// last_used: the current sound, saved once it has stopped changing for a while so turning a knob
+// doesn't write to the card on every step, and loaded at startup. Checked a few times a second.
+constexpr uint32_t LAST_USED_SAVE_DELAY_MS = 5000;
+constexpr uint32_t LAST_USED_CHECK_MS = 250;
+constexpr float PATCH_CHANGE_THRESHOLD = 0.01f; // ignores knob noise
+
+Patch lastUsedSaved;   // what's on the card
+Patch lastUsedPending; // the sound as of the last change
+uint32_t lastUsedChangedMs = 0;
+
+bool patchesDiffer(const Patch &a, const Patch &b)
+{
+  for (int i = 0; i < NUM_PARAMS; ++i)
+  {
+    if (paramDefs[i].inPatches && fabsf(a.paramValues[i] - b.paramValues[i]) > PATCH_CHANGE_THRESHOLD)
+    {
+      return true;
+    }
+  }
+  return memcmp(a.controlParam, b.controlParam, sizeof(a.controlParam)) != 0 || strcmp(a.wave, b.wave) != 0;
+}
+
+void updateLastUsed()
+{
+  static uint32_t lastCheckMs = 0;
+  const uint32_t now = millis();
+  if (!patchesReady() || now - lastCheckMs < LAST_USED_CHECK_MS)
+  {
+    return;
+  }
+  lastCheckMs = now;
+
+  Patch current;
+  capturePatch(current);
+  if (patchesDiffer(current, lastUsedPending))
+  {
+    lastUsedPending = current;
+    lastUsedChangedMs = now;
+  }
+  else if (now - lastUsedChangedMs >= LAST_USED_SAVE_DELAY_MS && patchesDiffer(lastUsedPending, lastUsedSaved))
+  {
+    if (savePatch(LAST_USED_PATCH, lastUsedPending))
+    {
+      lastUsedSaved = lastUsedPending;
+      Serial.println("Saved last used patch");
+    }
+    else
+    {
+      lastUsedChangedMs = now; // try again after another delay
+      Serial.println("Saving last used patch failed");
+    }
+  }
+}
+
+// Loads last_used if there is one; the knobs then pick up its values.
+void restoreLastUsed()
+{
+  Patch patch;
+  if (loadPatch(LAST_USED_PATCH, patch))
+  {
+    applyPatch(patch);
+    Serial.println("Restored last used patch");
+  }
+  else if (patchesReady())
+  {
+    Serial.println("No last used patch");
+  }
+  capturePatch(lastUsedSaved);
+  lastUsedPending = lastUsedSaved;
 }
 
 // Freeverb's comb filters ring louder as room size (feedback) goes up, and with several notes
@@ -940,6 +1015,7 @@ void setup()
   buildWaveCombos();
   paramsBegin();
   patchesBegin();
+  restoreLastUsed();
 
   if (encoder.begin(ENCODER_ADDR))
   {
@@ -958,6 +1034,7 @@ void setup()
   {
     return;
   }
+  screenShowControlsFor(PATCH_CONTROLS_MS);
 
   sgtl5000_1.enable();
   // The headphone amp sits at 0dB; the Volume param works through the DAC, which ramps smoothly.
@@ -1039,14 +1116,18 @@ void loop()
     waveChanged = true;
   }
 
+  // The first pass only records where the knobs are, so pickup has a real previous reading.
+  static bool controlsRead = false;
   for (int i = 0; i < NUM_CONTROLS; ++i)
   {
-    if (controlDrivesParam(i))
+    if (controlsRead && controlDrivesParam(i))
     {
       updateParamFromControl(i, controls[i]);
     }
     controlLastReading[i] = controls[i];
   }
+  controlsRead = true;
+  updateLastUsed();
 
   float cutoff = cutoffHzFromParam(paramValues[PARAM_CUTOFF]);
   float resonance = resonanceFromParam(paramValues[PARAM_RESONANCE]);

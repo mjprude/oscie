@@ -270,8 +270,14 @@ void renderFace(const WaveReadout &wave)
   display.display();
 }
 
+// While set, the controls list is temporary and returns to the face at controlsUntilMs.
+bool controlsTimed = false;
+uint32_t controlsUntilMs = 0;
+bool forceRedraw = false;
+
 void toggleScreenMode()
 {
+  controlsTimed = false;
   overlayControl = SCREEN_CONTROL_NONE;
   if (screenMode == ScreenMode::Controls)
   {
@@ -285,6 +291,17 @@ void toggleScreenMode()
     scopeQueue.end();
     scopeQueue.clear();
   }
+}
+
+void screenShowControlsFor(uint32_t ms)
+{
+  if (screenMode != ScreenMode::Controls)
+  {
+    toggleScreenMode();
+  }
+  controlsTimed = true;
+  controlsUntilMs = millis() + ms;
+  forceRedraw = true;
 }
 
 bool screenBegin()
@@ -341,6 +358,11 @@ void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const Wav
   {
     toggleScreenMode();
   }
+  else if (controlsTimed && static_cast<int32_t>(millis() - controlsUntilMs) >= 0)
+  {
+    toggleScreenMode();
+    forceRedraw = true;
+  }
 
   if (screenMode == ScreenMode::Scope)
   {
@@ -362,8 +384,9 @@ void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const Wav
     return;
   }
 
-  const bool redraw = toggleMode || wasInMenu;
+  const bool redraw = toggleMode || wasInMenu || forceRedraw;
   wasInMenu = false;
+  forceRedraw = false;
 
   if (screenMode == ScreenMode::Controls)
   {
