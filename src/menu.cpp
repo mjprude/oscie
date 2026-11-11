@@ -405,6 +405,16 @@ int menuPage = 0;
 
 bool updateMenu(const ControlsInput &input)
 {
+  // Moving a knob leaves whatever menu is open, so its value shows on the screen underneath.
+  // While assigning, the knob being assigned doesn't count: it's held back from its param.
+  const bool menuOpen = menuState == MenuState::ChoosingPage || menuState == MenuState::List ||
+                        menuState == MenuState::Message;
+  if (menuOpen && input.changedControl != SCREEN_CONTROL_NONE && input.changedControl != listHeldControl)
+  {
+    closeMenu();
+    return false;
+  }
+
   const bool tapped = (input.button == ButtonEvent::Released);
   switch (menuState)
   {

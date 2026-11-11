@@ -8,7 +8,8 @@
 // The encoder button's menus.
 // A tap toggles the screen. Holding the button and moving a knob assigns that knob: turn the
 // encoder to choose its param and tap to confirm. Holding the button and turning the encoder picks
-// a menu page (Patches, LFO), which opens on release. Menus close after 30s without input.
+// a menu page (Patches, LFO), which opens on release. Menus close after 30s without input, or
+// when a knob moves (other than the one being assigned).
 
 // Returns true if the button was tapped outside the menus, to toggle the screen.
 bool updateMenu(const ControlsInput &input);
