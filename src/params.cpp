@@ -80,9 +80,14 @@ float cutoffHzFromParam(float value)
   return 220.0f + (value * 4800.0f);
 }
 
+// The filter only accepts Q from 0.7 to 5.0 (AudioFilterStateVariable::resonance() clamps the
+// rest), so the knob covers exactly that.
+constexpr float RESONANCE_MIN = 0.7f;
+constexpr float RESONANCE_MAX = 5.0f;
+
 float resonanceFromParam(float value)
 {
-  return 0.5f + (value * 8.0f);
+  return RESONANCE_MIN + value * (RESONANCE_MAX - RESONANCE_MIN);
 }
 
 float filterEnvOctavesFromParam(float value)
@@ -300,7 +305,7 @@ float paramFromCutoffHz(float hz)
 
 float paramFromResonance(float resonance)
 {
-  return (resonance - 0.5f) / 8.0f;
+  return (resonance - RESONANCE_MIN) / (RESONANCE_MAX - RESONANCE_MIN);
 }
 
 float paramFromFilterEnvOctaves(float octaves)
@@ -385,7 +390,7 @@ const ParamDef paramDefs[NUM_PARAMS] = {
 
     {"Cutoff", "Cut", "cutoff", SECTION_FILTER, 0.204f, // 1200Hz
      cutoffHzFromParam, paramFromCutoffHz, formatCutoff},
-    {"Resonance", "Res", "resonance", SECTION_FILTER, 0.075f, // 1.1
+    {"Resonance", "Res", "resonance", SECTION_FILTER, 0.093f, // 1.1
      resonanceFromParam, paramFromResonance, formatResonance},
     {"Env Amount", "FEn", "filter_env_amount", SECTION_FILTER, 0.0f, // off
      filterEnvOctavesFromParam, paramFromFilterEnvOctaves, formatFilterEnvAmount},
