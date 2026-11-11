@@ -128,8 +128,16 @@ void renderOverlay(int control, int pickupHint)
   display.display();
 }
 
-constexpr int MENU_ROW_HEIGHT = 21;
-constexpr int MENU_VISIBLE_ROWS = 3;
+// Rows are just taller than the size-2 text; headings use the small font and take less. The
+// selected row stays centered, which leaves a few pixels at the top and bottom to show the edges
+// of the rows beyond, as a hint that the list goes on.
+constexpr int MENU_ROW_HEIGHT = 18;
+constexpr int MENU_HEADING_HEIGHT = 11;
+
+int menuRowHeight(const MenuReadout &menu, int item)
+{
+  return (menu.headings && menu.headings[item]) ? MENU_HEADING_HEIGHT : MENU_ROW_HEIGHT;
+}
 
 // A scrolling list with the selected row inverted, or a message.
 void renderMenu(const MenuReadout &menu)
@@ -155,43 +163,54 @@ void renderMenu(const MenuReadout &menu)
     return;
   }
 
-  // Keep the selection in the middle row where the list allows it.
-  const int first = constrain(menu.selected - MENU_VISIBLE_ROWS / 2, 0, max(menu.itemCount - MENU_VISIBLE_ROWS, 0));
-  display.setTextSize(2);
-  for (int row = 0; row < MENU_VISIBLE_ROWS && first + row < menu.itemCount; ++row)
+  // Position the rows so the selected one is centered, then draw any that reach the screen;
+  // the display clips the ones that only partly fit.
+  int selectedTop = 0;
+  for (int item = 0; item < menu.selected; ++item)
   {
-    const int y = row * MENU_ROW_HEIGHT + 3;
+    selectedTop += menuRowHeight(menu, item);
+  }
+  int y = (SCREEN_HEIGHT - MENU_ROW_HEIGHT) / 2 - selectedTop;
 
-    const char *item = menu.items[first + row];
-
-    if (menu.headings && menu.headings[first + row])
+  for (int item = 0; item < menu.itemCount && y < SCREEN_HEIGHT; ++item)
+  {
+    const int height = menuRowHeight(menu, item);
+    if (y + height <= 0)
     {
-      // "--- Filter ---": small text centered in the row, with a line either side.
-      const int width = static_cast<int>(strlen(item)) * 6;
-      const int left = (SCREEN_WIDTH - width) / 2;
-      const int lineY = y + 6;
-      display.setTextSize(1);
-      display.setTextColor(SSD1306_WHITE);
-      display.setCursor(left, y + 3);
-      display.print(item);
-      display.drawFastHLine(0, lineY, left - 4, SSD1306_WHITE);
-      display.drawFastHLine(left + width + 3, lineY, SCREEN_WIDTH - (left + width + 3), SSD1306_WHITE);
-      display.setTextSize(2);
+      y += height;
       continue;
     }
 
-    if (first + row == menu.selected)
+    const char *text = menu.items[item];
+    if (height == MENU_HEADING_HEIGHT)
     {
-      display.fillRect(0, y - 2, SCREEN_WIDTH, MENU_ROW_HEIGHT - 1, SSD1306_WHITE);
-      display.setTextColor(SSD1306_BLACK);
+      // "--- Filter ---": small text centered in the row, with a line either side.
+      const int width = static_cast<int>(strlen(text)) * 6;
+      const int left = (SCREEN_WIDTH - width) / 2;
+      const int lineY = y + 5;
+      display.setTextSize(1);
+      display.setTextColor(SSD1306_WHITE);
+      display.setCursor(left, y + 2);
+      display.print(text);
+      display.drawFastHLine(0, lineY, left - 4, SSD1306_WHITE);
+      display.drawFastHLine(left + width + 3, lineY, SCREEN_WIDTH - (left + width + 3), SSD1306_WHITE);
     }
     else
     {
-      display.setTextColor(SSD1306_WHITE);
+      if (item == menu.selected)
+      {
+        display.fillRect(0, y, SCREEN_WIDTH, height, SSD1306_WHITE);
+        display.setTextColor(SSD1306_BLACK);
+      }
+      else
+      {
+        display.setTextColor(SSD1306_WHITE);
+      }
+      display.setTextSize(2);
+      display.setCursor(4, y + 1);
+      display.print(text);
     }
-
-    display.setCursor(4, y);
-    display.print(item);
+    y += height;
   }
 
   display.setTextColor(SSD1306_WHITE);
