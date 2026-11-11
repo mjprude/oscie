@@ -87,7 +87,6 @@ void startVoice(int voiceIndex, int keyIndex, float octaveShift, float osc2Ratio
   const float baseFreq = layout[keyIndex].frequency * powf(2.0f, octaveShift);
 
   oscillators[voiceIndex]->frequency(baseFreq);
-  oscillators[voiceIndex]->amplitude(0.24f);
 
   detuneOscillators[voiceIndex]->frequency(baseFreq * osc2Ratio);
 

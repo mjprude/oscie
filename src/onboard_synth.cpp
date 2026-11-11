@@ -1,9 +1,6 @@
 #include <Arduino.h>
 #include <Audio.h>
 #include <Wire.h>
-#include <SPI.h>
-#include <SD.h>
-#include <SerialFlash.h>
 #include "audio_helpers.h"
 #include <Adafruit_seesaw.h>
 #include "params.h"
@@ -79,7 +76,6 @@ AudioAmplifier reverbSend; //xy=1550,380
 AudioEffectFreeverb freeverb1; //xy=1700,380
 // outMix: ch0 dry, ch1 reverb
 AudioMixer4 outMix; //xy=1850,435
-AudioAnalyzeFFT1024 fft1024_1; //xy=2020,500
 AudioOutputI2S i2s1; //xy=2020,380
 AudioOutputUSB usb1; //xy=2020,440
 AudioConnection patchCord1(waveform1, 0, oscMix1, 0);
@@ -162,7 +158,6 @@ AudioConnection patchCord25(amp1, reverbSend);
 AudioConnection patchCord26(reverbSend, freeverb1);
 AudioConnection patchCord27(amp1, 0, outMix, 0);
 AudioConnection patchCord28(freeverb1, 0, outMix, 1);
-AudioConnection patchCord29(outMix, fft1024_1);
 AudioConnection patchCord30(outMix, 0, i2s1, 0);
 AudioConnection patchCord31(outMix, 0, i2s1, 1);
 AudioConnection patchCord32(outMix, 0, usb1, 0);
@@ -324,10 +319,6 @@ KeyDefinition layout[] = {
     {"D2", 37, 293.66f}};
 
 constexpr size_t NUM_KEYS = sizeof(layout) / sizeof(layout[0]);
-constexpr float ADC_MAX = 4095.0f;
-
-const int TABLE_SIZE = 257;
-float activeTable[TABLE_SIZE];
 
 struct ControlChangeState
 {
@@ -1267,17 +1258,17 @@ int osc2Semitones(float value)
   return current;
 }
 
-void updateWaveshape(float morphParam)
+// A gentle saturation on the voice mix: tanh(x), scaled so full scale stays full scale.
+void buildSaturationCurve()
 {
-  float preGain = 1.0f + (morphParam * 19.0f);
+  constexpr int TABLE_SIZE = 257;
+  static float table[TABLE_SIZE];
   for (int i = 0; i < TABLE_SIZE; i++)
   {
-    float inputVal = ((float)i / (TABLE_SIZE - 1)) * 2.0f - 1.0f;
-    float drivenInput = inputVal * preGain;
-    float saturatedValue = tanh(drivenInput);
-    activeTable[i] = saturatedValue / tanh(preGain);
+    const float x = ((float)i / (TABLE_SIZE - 1)) * 2.0f - 1.0f;
+    table[i] = tanhf(x) / tanhf(1.0f);
   }
-  waveshape1.shape(activeTable, TABLE_SIZE);
+  waveshape1.shape(table, TABLE_SIZE);
 }
 
 void setup()
@@ -1331,15 +1322,10 @@ void setup()
     voices[i].keyIndex = -1;
     voices[i].stamp = 0;
 
-    oscillators[i]->amplitude(0.22f);
+    oscillators[i]->amplitude(0.24f);
     oscillators[i]->frequencyModulation(LFO_PITCH_OCTAVES);
     detuneOscillators[i]->amplitude(0.24f); // matches the primary; Osc Mix balances them
     detuneOscillators[i]->frequencyModulation(LFO_PITCH_OCTAVES);
-
-    envelopes[i]->attack(5.0f);
-    envelopes[i]->decay(80.0f);
-    envelopes[i]->sustain(0.65f);
-    envelopes[i]->release(200.0f);
   }
 
   applyWaveCombo(waveComboIndex);
@@ -1351,8 +1337,7 @@ void setup()
     voiceMixMain.gain(ch, 0.80f);
   }
 
-
-  updateWaveshape(0.0);
+  buildSaturationCurve();
 
   constantOne.amplitude(1.0f);
   lfo.begin(WAVEFORM_SINE);
