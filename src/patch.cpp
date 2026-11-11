@@ -42,6 +42,10 @@ void patchDefaults(Patch &patch)
     patch.controlParam[i] = defaultControlParam[i];
   }
   patch.wave[0] = '\0';
+  for (int i = 0; i < NUM_LFO_TARGETS; ++i)
+  {
+    patch.lfoTargets[i] = defaultLfoTargets[i];
+  }
 }
 
 void patchSlotName(char *buf, size_t len, int slot)
@@ -116,6 +120,10 @@ bool savePatch(const char *name, const Patch &patch)
   for (int i = 0; i < NUM_CONTROLS; ++i)
   {
     file.printf("knob.%s=%s\n", controlNames[i], paramDefs[patch.controlParam[i]].key);
+  }
+  for (int i = 0; i < NUM_LFO_TARGETS; ++i)
+  {
+    file.printf("lfo.target%d=%s\n", i + 1, lfoDestDefs[patch.lfoTargets[i]].key);
   }
   file.close();
 
@@ -204,6 +212,15 @@ bool loadPatch(const char *name, Patch &patch)
     else if (strcmp(key, "wave") == 0)
     {
       strlcpy(patch.wave, value, sizeof(patch.wave));
+    }
+    else if (strncmp(key, "lfo.target", 10) == 0)
+    {
+      // "lfo.target1=cutoff"; anything unknown means none.
+      const int slot = atoi(key + 10) - 1;
+      if (slot >= 0 && slot < NUM_LFO_TARGETS)
+      {
+        patch.lfoTargets[slot] = lfoDestFromKey(value);
+      }
     }
     else if (strncmp(key, "knob.", 5) == 0)
     {

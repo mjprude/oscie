@@ -13,6 +13,32 @@ const int defaultControlParam[NUM_CONTROLS] = {
 
 int controlParam[NUM_CONTROLS] = {};
 
+const LfoDestDef lfoDestDefs[NUM_LFO_DESTS] = {
+    {"None", "none"},
+    {"Cutoff", "cutoff"},
+    {"Pitch", "pitch"},
+    {"Osc2 Pitch", "osc2_pitch"},
+    {"Amplitude", "amplitude"},
+    {"Osc Mix", "osc_mix"},
+    {"Resonance", "resonance"},
+};
+
+// The LFO started out hard-wired to the filter cutoff.
+const int defaultLfoTargets[NUM_LFO_TARGETS] = {LFO_DEST_CUTOFF, LFO_DEST_NONE};
+int lfoTargets[NUM_LFO_TARGETS] = {};
+
+int lfoDestFromKey(const char *key)
+{
+  for (int i = 0; i < NUM_LFO_DESTS; ++i)
+  {
+    if (strcmp(lfoDestDefs[i].key, key) == 0)
+    {
+      return i;
+    }
+  }
+  return LFO_DEST_NONE;
+}
+
 int controlOwningParam(int param, int exceptControl)
 {
   for (int i = 0; i < NUM_CONTROLS; ++i)
@@ -82,9 +108,9 @@ float lfoHzFromParam(float value)
   return (value <= 0.01f) ? 0.0f : LFO_MIN_HZ * powf(LFO_MAX_HZ / LFO_MIN_HZ, value);
 }
 
-float lfoOctavesFromParam(float value)
+float lfoDepthFromParam(float value)
 {
-  return value * LFO_MAX_OCTAVES;
+  return value;
 }
 
 // 0 to 100 cents.
@@ -194,11 +220,9 @@ void formatLfoRate(char *buf, size_t len, float value)
   }
 }
 
-// Octaves either way of the cutoff. Short enough for the overlay's big text.
 void formatLfoAmount(char *buf, size_t len, float value)
 {
-  const float octaves = lfoOctavesFromParam(value);
-  formatValue(buf, len, octaves, octaves < 1.0f ? 2 : 1, "oct");
+  formatValue(buf, len, lfoDepthFromParam(value) * 100.0f, 0, "%");
 }
 
 void formatDetune(char *buf, size_t len, float value)
@@ -325,9 +349,14 @@ float paramFromLfoHz(float hz)
   return (hz <= 0.0f) ? 0.0f : max(logf(hz / LFO_MIN_HZ) / logf(LFO_MAX_HZ / LFO_MIN_HZ), JUST_ABOVE_OFF);
 }
 
-float paramFromLfoOctaves(float octaves)
+float lfoDepthPercentFromParam(float value)
 {
-  return octaves / LFO_MAX_OCTAVES;
+  return lfoDepthFromParam(value) * 100.0f;
+}
+
+float paramFromLfoDepthPercent(float percent)
+{
+  return percent / 100.0f;
 }
 
 float paramFromReverbMix(float mix)
@@ -381,8 +410,10 @@ const ParamDef paramDefs[NUM_PARAMS] = {
 
     {"Rate", "LFO", "lfo_rate", SECTION_LFO, 0.0f, // off
      lfoHzFromParam, paramFromLfoHz, formatLfoRate},
-    {"Amount", "LAm", "lfo_amount", SECTION_LFO, 0.08f, // 0.16 octave, the old fixed depth
-     lfoOctavesFromParam, paramFromLfoOctaves, formatLfoAmount},
+    // A new key since it changed from octaves to percent. 5% on the cutoff is 0.15 octave, close
+    // to the old fixed depth of 0.16.
+    {"Amount", "LAm", "lfo_depth", SECTION_LFO, 0.05f,
+     lfoDepthPercentFromParam, paramFromLfoDepthPercent, formatLfoAmount},
 
     {"Reverb", "Rvb", "reverb", SECTION_EFFECTS, 0.0f, // off
      reverbMixFromParam, paramFromReverbMix, formatReverb},
@@ -401,5 +432,9 @@ void paramsBegin()
   for (int i = 0; i < NUM_CONTROLS; ++i)
   {
     controlParam[i] = defaultControlParam[i];
+  }
+  for (int i = 0; i < NUM_LFO_TARGETS; ++i)
+  {
+    lfoTargets[i] = defaultLfoTargets[i];
   }
 }

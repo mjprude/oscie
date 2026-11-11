@@ -133,6 +133,7 @@ void renderOverlay(int control, int pickupHint)
 // of the rows beyond, as a hint that the list goes on.
 constexpr int MENU_ROW_HEIGHT = 18;
 constexpr int MENU_HEADING_HEIGHT = 11;
+constexpr int MENU_TITLE_HEIGHT = 11; // small text with a rule under it
 
 int menuRowHeight(const MenuReadout &menu, int item)
 {
@@ -170,7 +171,8 @@ void renderMenu(const MenuReadout &menu)
   {
     selectedTop += menuRowHeight(menu, item);
   }
-  int y = (SCREEN_HEIGHT - MENU_ROW_HEIGHT) / 2 - selectedTop;
+  const int listTop = menu.title ? MENU_TITLE_HEIGHT : 0;
+  int y = listTop + (SCREEN_HEIGHT - listTop - MENU_ROW_HEIGHT) / 2 - selectedTop;
 
   for (int item = 0; item < menu.itemCount && y < SCREEN_HEIGHT; ++item)
   {
@@ -211,6 +213,15 @@ void renderMenu(const MenuReadout &menu)
       display.print(text);
     }
     y += height;
+  }
+
+  // Drawn last, over any row that scrolled up behind it.
+  if (menu.title)
+  {
+    display.fillRect(0, 0, SCREEN_WIDTH, MENU_TITLE_HEIGHT, SSD1306_BLACK);
+    display.setTextColor(SSD1306_WHITE);
+    printCentered(menu.title, 0, 1);
+    display.drawFastHLine(0, MENU_TITLE_HEIGHT - 2, SCREEN_WIDTH, SSD1306_WHITE);
   }
 
   display.setTextColor(SSD1306_WHITE);

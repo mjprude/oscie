@@ -6,9 +6,9 @@ bool prevKeyDown[MAX_KEYS] = {};
 int keyToVoice[MAX_KEYS] = {};
 uint32_t voiceStampCounter = 0;
 
-AudioSynthWaveform *oscillators[NUM_VOICES] = {
+AudioSynthWaveformModulated *oscillators[NUM_VOICES] = {
     &waveform1, &waveform2, &waveform3, &waveform4, &waveform5, &waveform6};
-AudioSynthWaveform *detuneOscillators[NUM_VOICES] = {
+AudioSynthWaveformModulated *detuneOscillators[NUM_VOICES] = {
     &detune1, &detune2, &detune3, &detune4, &detune5, &detune6};
 AudioEffectEnvelope *envelopes[NUM_VOICES] = {
     &envelope1, &envelope2, &envelope3, &envelope4, &envelope5, &envelope6};
@@ -88,7 +88,6 @@ void startVoice(int voiceIndex, int keyIndex, float octaveShift, float osc2Ratio
 
   oscillators[voiceIndex]->frequency(baseFreq);
   oscillators[voiceIndex]->amplitude(0.24f);
-  oscillators[voiceIndex]->phase(0.0f);
 
   detuneOscillators[voiceIndex]->frequency(baseFreq * osc2Ratio);
 

@@ -76,10 +76,46 @@ extern const char *const controlNames[NUM_CONTROLS];
 extern int controlParam[NUM_CONTROLS];
 extern const int defaultControlParam[NUM_CONTROLS];
 
+// Where the LFO can go. Cutoff, the pitches and Amplitude are modulated at audio rate; Osc Mix and
+// Resonance are nudged in software each loop, which is smooth enough for those at LFO rates.
+// At full Amount: Cutoff +/-LFO_CUTOFF_OCTAVES, the pitches +/-LFO_PITCH_OCTAVES, Amplitude from
+// silent to full, Osc Mix and Resonance across their whole range.
+enum LfoDest
+{
+  LFO_DEST_NONE,
+  LFO_DEST_CUTOFF,
+  LFO_DEST_PITCH,
+  LFO_DEST_OSC2_PITCH,
+  LFO_DEST_AMPLITUDE,
+  LFO_DEST_OSC_MIX,
+  LFO_DEST_RESONANCE,
+  NUM_LFO_DESTS
+};
+
+constexpr float LFO_CUTOFF_OCTAVES = 3.0f;
+constexpr float LFO_PITCH_OCTAVES = 1.0f;
+
+struct LfoDestDef
+{
+  const char *name; // fits the menu's big text
+  const char *key;  // saved in patches; never change it once patches use it
+};
+
+extern const LfoDestDef lfoDestDefs[NUM_LFO_DESTS];
+
+// LFO_DEST_NONE if the key isn't one.
+int lfoDestFromKey(const char *key);
+
+// The LFO's destinations (LfoDest), saved in patches.
+constexpr int NUM_LFO_TARGETS = 2;
+extern int lfoTargets[NUM_LFO_TARGETS];
+extern const int defaultLfoTargets[NUM_LFO_TARGETS];
+
 // The control other than exceptControl that drives param, or -1 if none does.
 int controlOwningParam(int param, int exceptControl);
 
-// Sets every param to its default, and the controls to the default layout.
+// Sets every param to its default, the controls to the default layout, and the LFO targets to
+// their defaults.
 void paramsBegin();
 
 float attackMsFromParam(float value);
@@ -94,9 +130,8 @@ float filterEnvOctavesFromParam(float value);
 float filterSustainLevelFromParam(float value);
 float reverbMixFromParam(float value); // 0 when the reverb is bypassed
 float lfoHzFromParam(float value);     // 0 when the LFO is off
-// How far the LFO swings the filter cutoff either way, in octaves.
-constexpr float LFO_MAX_OCTAVES = 2.0f;
-float lfoOctavesFromParam(float value);
+// The LFO's depth, 0-1. Each destination scales it to its own range (see LfoDest).
+float lfoDepthFromParam(float value);
 float detuneRatioFromParam(float value);
 float osc2LevelFromParam(float value); // the primary gets 1 minus this
 constexpr int OSC2_TUNE_RANGE = 19; // semitones either way: an octave and a fifth

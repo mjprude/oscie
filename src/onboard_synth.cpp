@@ -12,19 +12,20 @@
 
 // clang-format off: the Audio System Design Tool only reads "//xy=" with no space
 // GUItool: begin automatically generated code
-AudioSynthWaveform waveform1; //xy=100,90
-AudioSynthWaveform waveform2; //xy=100,200
-AudioSynthWaveform waveform3; //xy=100,310
-AudioSynthWaveform waveform4; //xy=100,420
-AudioSynthWaveform waveform5; //xy=100,530
-AudioSynthWaveform waveform6; //xy=100,640
-// detune1-6: each voice's second oscillator
-AudioSynthWaveform detune1; //xy=100,125
-AudioSynthWaveform detune2; //xy=100,235
-AudioSynthWaveform detune3; //xy=100,345
-AudioSynthWaveform detune4; //xy=100,455
-AudioSynthWaveform detune5; //xy=100,565
-AudioSynthWaveform detune6; //xy=100,675
+AudioSynthWaveformModulated waveform1; //xy=100,90
+AudioSynthWaveformModulated waveform2; //xy=100,200
+AudioSynthWaveformModulated waveform3; //xy=100,310
+AudioSynthWaveformModulated waveform4; //xy=100,420
+AudioSynthWaveformModulated waveform5; //xy=100,530
+AudioSynthWaveformModulated waveform6; //xy=100,640
+// waveform1-6 and detune1-6 are each voice's two oscillators. Their input 0 takes the LFO, through
+// lfoToOsc1 and lfoToOsc2, for pitch modulation.
+AudioSynthWaveformModulated detune1; //xy=100,125
+AudioSynthWaveformModulated detune2; //xy=100,235
+AudioSynthWaveformModulated detune3; //xy=100,345
+AudioSynthWaveformModulated detune4; //xy=100,455
+AudioSynthWaveformModulated detune5; //xy=100,565
+AudioSynthWaveformModulated detune6; //xy=100,675
 // Each voice's oscillator pair, summed before its filter (an input only takes one connection).
 AudioMixer4 oscMix1; //xy=280,105
 AudioMixer4 oscMix2; //xy=280,215
@@ -32,9 +33,14 @@ AudioMixer4 oscMix3; //xy=280,325
 AudioMixer4 oscMix4; //xy=280,435
 AudioMixer4 oscMix5; //xy=280,545
 AudioMixer4 oscMix6; //xy=280,655
-// Each voice's filter, with its own envelope. The envelope shapes a constant 1 into a control
-// signal, which is mixed with the LFO into the filter's cutoff input.
-AudioSynthWaveformDc filterEnvDc; //xy=100,30
+// The LFO, and how much of it reaches each oscillator's pitch.
+AudioSynthWaveform lfo; //xy=280,30
+AudioAmplifier lfoToOsc1; //xy=440,0
+AudioAmplifier lfoToOsc2; //xy=440,40
+// A steady 1, shaped by the filter envelopes and offsetting the tremolo.
+AudioSynthWaveformDc constantOne; //xy=100,30
+// Each voice's filter, with its own envelope. The envelope shapes constantOne into a control
+// signal, which filterMod mixes with the LFO into the filter's cutoff input.
 AudioEffectEnvelope filterEnv1; //xy=280,165
 AudioEffectEnvelope filterEnv2; //xy=280,275
 AudioEffectEnvelope filterEnv3; //xy=280,385
@@ -63,8 +69,10 @@ AudioEffectEnvelope envelope6; //xy=760,665
 AudioMixer4 voiceMixA; //xy=930,280
 AudioMixer4 voiceMixB; //xy=930,590
 AudioMixer4 voiceMixMain; //xy=1090,435
-AudioSynthWaveformSine sine1; //xy=280,30
 AudioEffectWaveshaper waveshape1; //xy=1250,435
+// Tremolo: the mix multiplied by tremoloMod, a steady level plus the LFO.
+AudioMixer4 tremoloMod; //xy=1090,560
+AudioEffectMultiply tremolo; //xy=1250,520
 AudioAmplifier amp1; //xy=1400,435
 // reverbSend: level into the reverb, see reverbSendGain()
 AudioAmplifier reverbSend; //xy=1550,380
@@ -92,24 +100,18 @@ AudioConnection patchCordOscMix3(oscMix3, 0, voiceFilter3, 0);
 AudioConnection patchCordOscMix4(oscMix4, 0, voiceFilter4, 0);
 AudioConnection patchCordOscMix5(oscMix5, 0, voiceFilter5, 0);
 AudioConnection patchCordOscMix6(oscMix6, 0, voiceFilter6, 0);
-AudioConnection patchCordFilterEnv1(filterEnvDc, filterEnv1);
-AudioConnection patchCordFilterEnv2(filterEnvDc, filterEnv2);
-AudioConnection patchCordFilterEnv3(filterEnvDc, filterEnv3);
-AudioConnection patchCordFilterEnv4(filterEnvDc, filterEnv4);
-AudioConnection patchCordFilterEnv5(filterEnvDc, filterEnv5);
-AudioConnection patchCordFilterEnv6(filterEnvDc, filterEnv6);
+AudioConnection patchCordFilterEnv1(constantOne, filterEnv1);
+AudioConnection patchCordFilterEnv2(constantOne, filterEnv2);
+AudioConnection patchCordFilterEnv3(constantOne, filterEnv3);
+AudioConnection patchCordFilterEnv4(constantOne, filterEnv4);
+AudioConnection patchCordFilterEnv5(constantOne, filterEnv5);
+AudioConnection patchCordFilterEnv6(constantOne, filterEnv6);
 AudioConnection patchCordFilterEnvMod1(filterEnv1, 0, filterMod1, 0);
 AudioConnection patchCordFilterEnvMod2(filterEnv2, 0, filterMod2, 0);
 AudioConnection patchCordFilterEnvMod3(filterEnv3, 0, filterMod3, 0);
 AudioConnection patchCordFilterEnvMod4(filterEnv4, 0, filterMod4, 0);
 AudioConnection patchCordFilterEnvMod5(filterEnv5, 0, filterMod5, 0);
 AudioConnection patchCordFilterEnvMod6(filterEnv6, 0, filterMod6, 0);
-AudioConnection patchCordLfoMod1(sine1, 0, filterMod1, 1);
-AudioConnection patchCordLfoMod2(sine1, 0, filterMod2, 1);
-AudioConnection patchCordLfoMod3(sine1, 0, filterMod3, 1);
-AudioConnection patchCordLfoMod4(sine1, 0, filterMod4, 1);
-AudioConnection patchCordLfoMod5(sine1, 0, filterMod5, 1);
-AudioConnection patchCordLfoMod6(sine1, 0, filterMod6, 1);
 AudioConnection patchCordFilterMod1(filterMod1, 0, voiceFilter1, 1);
 AudioConnection patchCordFilterMod2(filterMod2, 0, voiceFilter2, 1);
 AudioConnection patchCordFilterMod3(filterMod3, 0, voiceFilter3, 1);
@@ -131,7 +133,31 @@ AudioConnection patchCord18(envelope6, 0, voiceMixB, 1);
 AudioConnection patchCord19(voiceMixA, 0, voiceMixMain, 0);
 AudioConnection patchCord20(voiceMixB, 0, voiceMixMain, 1);
 AudioConnection patchCord21(voiceMixMain, waveshape1);
-AudioConnection patchCord22(waveshape1, 0, amp1, 0);
+AudioConnection patchCordLfoToOsc1(lfo, lfoToOsc1);
+AudioConnection patchCordLfoToOsc2(lfo, lfoToOsc2);
+AudioConnection patchCordLfoOsc1(lfoToOsc1, 0, waveform1, 0);
+AudioConnection patchCordLfoOsc2(lfoToOsc1, 0, waveform2, 0);
+AudioConnection patchCordLfoOsc3(lfoToOsc1, 0, waveform3, 0);
+AudioConnection patchCordLfoOsc4(lfoToOsc1, 0, waveform4, 0);
+AudioConnection patchCordLfoOsc5(lfoToOsc1, 0, waveform5, 0);
+AudioConnection patchCordLfoOsc6(lfoToOsc1, 0, waveform6, 0);
+AudioConnection patchCordLfoDetune1(lfoToOsc2, 0, detune1, 0);
+AudioConnection patchCordLfoDetune2(lfoToOsc2, 0, detune2, 0);
+AudioConnection patchCordLfoDetune3(lfoToOsc2, 0, detune3, 0);
+AudioConnection patchCordLfoDetune4(lfoToOsc2, 0, detune4, 0);
+AudioConnection patchCordLfoDetune5(lfoToOsc2, 0, detune5, 0);
+AudioConnection patchCordLfoDetune6(lfoToOsc2, 0, detune6, 0);
+AudioConnection patchCordLfoMod1(lfo, 0, filterMod1, 1);
+AudioConnection patchCordLfoMod2(lfo, 0, filterMod2, 1);
+AudioConnection patchCordLfoMod3(lfo, 0, filterMod3, 1);
+AudioConnection patchCordLfoMod4(lfo, 0, filterMod4, 1);
+AudioConnection patchCordLfoMod5(lfo, 0, filterMod5, 1);
+AudioConnection patchCordLfoMod6(lfo, 0, filterMod6, 1);
+AudioConnection patchCordTremoloDc(constantOne, 0, tremoloMod, 0);
+AudioConnection patchCordTremoloLfo(lfo, 0, tremoloMod, 1);
+AudioConnection patchCord22(waveshape1, 0, tremolo, 0);
+AudioConnection patchCordTremoloMod(tremoloMod, 0, tremolo, 1);
+AudioConnection patchCordTremolo(tremolo, 0, amp1, 0);
 AudioConnection patchCord25(amp1, reverbSend);
 AudioConnection patchCord26(reverbSend, freeverb1);
 AudioConnection patchCord27(amp1, 0, outMix, 0);
@@ -380,16 +406,20 @@ int pickupHint(int control, float reading)
 // its param and tap to confirm. The list has every param under section headings and opens on the
 // knob's current param. The picked knob changes nothing until then. Params another knob already
 // drives aren't offered.
-// Patches: hold the button without moving a knob and let go, then pick Load or Save and a slot.
+// Menu pages (Patches, LFO): hold the button and turn the encoder to pick a page, then let go to
+// open it.
 enum class MenuState
 {
   Idle,
-  Holding,      // button down, waiting for a knob to move or the button to come up
+  Holding,      // button down, waiting for a knob to move, the encoder to turn, or a release
   Assigning,    // knob picked, encoder chooses its param
+  ChoosingPage, // button down and encoder turned: choosing a menu page to open on release
   PatchAction,  // Load / Save
   PatchSlot,    // which slot to load or save
   PatchConfirm, // overwrite a saved slot?
   PatchMessage, // the result, briefly, then back to Idle
+  LfoTargets,    // the LFO's targets
+  LfoTargetPick, // choosing a param for one target
 };
 
 constexpr uint32_t MENU_HOLD_MS = 300;      // a press longer than this is a hold, not a tap
@@ -432,6 +462,25 @@ int patchConfirmSlot = 0;
 int currentPatchSlot = 0; // the last slot loaded or saved, 0 for none
 char menuMessageTitle[16];
 char menuMessageLine[24];
+const char *menuTitle = nullptr; // shown above the list, if set
+
+enum MenuPage
+{
+  MENU_PAGE_PATCHES,
+  MENU_PAGE_LFO,
+  NUM_MENU_PAGES
+};
+
+const char *const menuPageNames[NUM_MENU_PAGES] = {"Patches", "LFO"};
+
+// What each item is in the LFO lists: a target slot (LfoTargets) or destination (LfoTargetPick),
+// or one of these.
+constexpr int LFO_ITEM_HEADING = -2;
+constexpr int LFO_ITEM_BACK = -1;
+int lfoItems[2 * NUM_LFO_TARGETS + 1 + NUM_LFO_DESTS];
+int lfoPickSlot = 0;
+char lfoTargetHeadings[NUM_LFO_TARGETS][12];
+int menuPage = 0;
 
 void capturePatch(Patch &patch);
 void applyPatch(const Patch &patch);
@@ -497,6 +546,7 @@ void addAssignItem(const char *label, int param, bool heading = false)
 // Sections with nothing available are left out.
 void showAssignList(int control)
 {
+  menuTitle = nullptr;
   assignControl = control;
   assignHoldReleased = false;
   menuItemCount = 0;
@@ -529,8 +579,51 @@ void cancelAssign()
   setMenuState(MenuState::Idle);
 }
 
+void addLfoItem(const char *label, int item, bool heading = false)
+{
+  lfoItems[menuItemCount] = item;
+  addMenuItem(label, heading);
+}
+
+// Each target under its own heading, then Back. Opens on selectSlot's target.
+void showLfoTargets(int selectSlot)
+{
+  menuTitle = "LFO";
+  menuItemCount = 0;
+  for (int slot = 0; slot < NUM_LFO_TARGETS; ++slot)
+  {
+    snprintf(lfoTargetHeadings[slot], sizeof(lfoTargetHeadings[slot]), "Target %d", slot + 1);
+    addLfoItem(lfoTargetHeadings[slot], LFO_ITEM_HEADING, true);
+    if (slot == selectSlot)
+    {
+      menuSelected = menuItemCount;
+    }
+    addLfoItem(lfoDestDefs[lfoTargets[slot]].name, slot);
+  }
+  addLfoItem("Back", LFO_ITEM_BACK);
+  setMenuState(MenuState::LfoTargets);
+}
+
+// Every destination, None first, opening on the slot's current one.
+void showLfoTargetPick(int slot)
+{
+  menuTitle = lfoTargetHeadings[slot];
+  lfoPickSlot = slot;
+  menuItemCount = 0;
+  for (int dest = 0; dest < NUM_LFO_DESTS; ++dest)
+  {
+    if (dest == lfoTargets[slot])
+    {
+      menuSelected = menuItemCount;
+    }
+    addLfoItem(lfoDestDefs[dest].name, dest);
+  }
+  setMenuState(MenuState::LfoTargetPick);
+}
+
 void showPatchActions()
 {
+  menuTitle = "Patches";
   menuItemCount = 0;
   addMenuItem("Load");
   addMenuItem("Save");
@@ -549,6 +642,7 @@ void addPatchItem(const char *label, int slot)
 // the current patch's slot if it's in the list.
 void showPatchSlots(PatchAction action)
 {
+  menuTitle = (action == PATCH_LOAD) ? "Load" : "Save";
   patchAction = action;
   listSavedSlots(patchSlotSaved);
 
@@ -579,6 +673,7 @@ void showPatchSlots(PatchAction action)
 
 void showPatchConfirm(int slot)
 {
+  menuTitle = "Replace?";
   static char replaceLabel[12];
   snprintf(replaceLabel, sizeof(replaceLabel), "Replace %02d", slot);
   patchConfirmSlot = slot;
@@ -652,20 +747,44 @@ bool updateMenu(ButtonEvent button, int32_t encoderDelta, int changedControl)
     {
       showAssignList(changedControl);
     }
+    else if (encoderDelta != 0)
+    {
+      menuPage = 0;
+      setMenuState(MenuState::ChoosingPage);
+    }
     else if (tapped)
     {
-      if (millis() - menuChangedMs < MENU_HOLD_MS)
+      // A long hold with nothing else just backs out.
+      const bool shortTap = millis() - menuChangedMs < MENU_HOLD_MS;
+      setMenuState(MenuState::Idle);
+      return shortTap;
+    }
+    return false;
+
+  case MenuState::ChoosingPage:
+    if (encoderDelta != 0)
+    {
+      menuPage = wrapIndex(menuPage + encoderDelta, NUM_MENU_PAGES);
+      ++menuRevision;
+    }
+
+    if (tapped)
+    {
+      switch (menuPage)
       {
-        setMenuState(MenuState::Idle);
-        return true;
-      }
-      if (patchesReady())
-      {
-        showPatchActions();
-      }
-      else
-      {
-        showMenuMessage("No SD", "card");
+      case MENU_PAGE_PATCHES:
+        if (patchesReady())
+        {
+          showPatchActions();
+        }
+        else
+        {
+          showMenuMessage("No SD", "card");
+        }
+        break;
+      case MENU_PAGE_LFO:
+        showLfoTargets(0);
+        break;
       }
     }
     return false;
@@ -781,6 +900,47 @@ bool updateMenu(ButtonEvent button, int32_t encoderDelta, int changedControl)
       setMenuState(MenuState::Idle);
     }
     return false;
+
+  case MenuState::LfoTargets:
+    if (encoderDelta != 0)
+    {
+      moveMenuSelection(encoderDelta);
+    }
+
+    if (tapped)
+    {
+      const int item = lfoItems[menuSelected];
+      if (item == LFO_ITEM_BACK)
+      {
+        setMenuState(MenuState::Idle);
+      }
+      else
+      {
+        showLfoTargetPick(item);
+      }
+    }
+    else if (menuTimedOut())
+    {
+      setMenuState(MenuState::Idle);
+    }
+    return false;
+
+  case MenuState::LfoTargetPick:
+    if (encoderDelta != 0)
+    {
+      moveMenuSelection(encoderDelta);
+    }
+
+    if (tapped)
+    {
+      lfoTargets[lfoPickSlot] = lfoItems[menuSelected];
+      showLfoTargets(lfoPickSlot);
+    }
+    else if (menuTimedOut())
+    {
+      setMenuState(MenuState::Idle);
+    }
+    return false;
   }
   return false;
 }
@@ -812,7 +972,12 @@ MenuReadout menuReadout()
     readout.active = millis() - menuChangedMs >= MENU_HOLD_MS;
     readout.title = "Menu";
     readout.line1 = "move a knob: assign";
-    readout.line2 = "let go: patches";
+    readout.line2 = "turn: menus";
+    break;
+  case MenuState::ChoosingPage:
+    readout.active = true;
+    readout.title = menuPageNames[menuPage];
+    readout.line1 = "let go to open";
     break;
   case MenuState::PatchMessage:
     readout.active = true;
@@ -821,6 +986,7 @@ MenuReadout menuReadout()
     break;
   default:
     readout.active = true;
+    readout.title = menuTitle;
     readout.items = menuItems;
     readout.headings = menuHeadings;
     readout.itemCount = menuItemCount;
@@ -868,6 +1034,7 @@ void capturePatch(Patch &patch)
   memcpy(patch.controlParam, controlParam, sizeof(patch.controlParam));
   const WaveCombo &combo = waveCombos[waveComboIndex];
   snprintf(patch.wave, sizeof(patch.wave), "%s+%s", waveShapes[combo.primary].name, waveShapes[combo.detune].name);
+  memcpy(patch.lfoTargets, lfoTargets, sizeof(patch.lfoTargets));
 }
 
 // The knobs stay where they are physically, so each one has to pick up its new value.
@@ -881,6 +1048,7 @@ void applyPatch(const Patch &patch)
     }
   }
   memcpy(controlParam, patch.controlParam, sizeof(controlParam));
+  memcpy(lfoTargets, patch.lfoTargets, sizeof(lfoTargets));
   waveComboIndex = waveComboFromText(patch.wave);
   applyWaveCombo(waveComboIndex);
 
@@ -1012,7 +1180,8 @@ bool patchesDiffer(const Patch &a, const Patch &b)
       return true;
     }
   }
-  return memcmp(a.controlParam, b.controlParam, sizeof(a.controlParam)) != 0 || strcmp(a.wave, b.wave) != 0;
+  return memcmp(a.controlParam, b.controlParam, sizeof(a.controlParam)) != 0 || strcmp(a.wave, b.wave) != 0 ||
+         memcmp(a.lfoTargets, b.lfoTargets, sizeof(a.lfoTargets)) != 0;
 }
 
 void updateLastUsed()
@@ -1162,12 +1331,10 @@ void setup()
     voices[i].keyIndex = -1;
     voices[i].stamp = 0;
 
-    oscillators[i]->begin(WAVEFORM_PULSE);
     oscillators[i]->amplitude(0.22f);
-    oscillators[i]->pulseWidth(0.25f);
-    detuneOscillators[i]->begin(WAVEFORM_PULSE);
+    oscillators[i]->frequencyModulation(LFO_PITCH_OCTAVES);
     detuneOscillators[i]->amplitude(0.24f); // matches the primary; Osc Mix balances them
-    detuneOscillators[i]->pulseWidth(0.35f);
+    detuneOscillators[i]->frequencyModulation(LFO_PITCH_OCTAVES);
 
     envelopes[i]->attack(5.0f);
     envelopes[i]->decay(80.0f);
@@ -1184,12 +1351,11 @@ void setup()
     voiceMixMain.gain(ch, 0.80f);
   }
 
-  sine1.frequency(5.0f);
-  sine1.amplitude(0.1f);
 
   updateWaveshape(0.0);
 
-  filterEnvDc.amplitude(1.0f);
+  constantOne.amplitude(1.0f);
+  lfo.begin(WAVEFORM_SINE);
   for (int i = 0; i < NUM_VOICES; ++i)
   {
     voiceFilters[i]->octaveControl(FILTER_ENV_OCTAVES);
@@ -1239,48 +1405,71 @@ void loop()
   controlsRead = true;
   updateLastUsed();
 
-  float cutoff = cutoffHzFromParam(paramValues[PARAM_CUTOFF]);
-  float resonance = resonanceFromParam(paramValues[PARAM_RESONANCE]);
-  float reverbMix = reverbMixFromParam(paramValues[PARAM_REVERB]);
-  float room = REVERB_MIN_ROOM + (reverbMix * 0.90f);
-  float octaveShift = octaveShiftFromSlider(paramValues[PARAM_OCTAVE]);
-  float osc2Ratio = powf(2.0f, osc2Semitones(paramValues[PARAM_OSC2_TUNE]) / 12.0f) *
-                    detuneRatioFromParam(paramValues[PARAM_DETUNE]);
+  // The LFO. Cutoff, the pitches and Amplitude take the audio LFO through their mod inputs; Osc
+  // Mix and Resonance are nudged here from a software phase at the same rate. The two aren't
+  // phase-locked (the audio LFO can't be reset without a jump, which clicks), so they only share
+  // a rate. The sound uses a copy of the values with the nudges, while the knobs, screen and
+  // patches keep the unmodulated ones.
+  static float lfoPhase = 0.0f;
+  static uint32_t lastLfoMicros = 0;
+  const uint32_t nowMicros = micros();
+  const float lfoHz = lfoHzFromParam(paramValues[PARAM_LFO_RATE]);
+  if (lfoHz > 0.0f)
+  {
+    lfoPhase = fmodf(lfoPhase + 2.0f * PI * lfoHz * (nowMicros - lastLfoMicros) * 1e-6f, 2.0f * PI);
+    lfo.frequency(lfoHz);
+    lfo.amplitude(1.0f);
+  }
+  else
+  {
+    lfoPhase = 0.0f;
+    lfo.amplitude(0.0f);
+  }
+  lastLfoMicros = nowMicros;
 
-  const float osc2Level = osc2LevelFromParam(paramValues[PARAM_OSC_MIX]);
+  // Both targets on one destination add up.
+  float lfoDepth[NUM_LFO_DESTS] = {};
+  for (int i = 0; i < NUM_LFO_TARGETS; ++i)
+  {
+    lfoDepth[lfoTargets[i]] += lfoDepthFromParam(paramValues[PARAM_LFO_AMOUNT]);
+  }
+
+  lfoToOsc1.gain(lfoDepth[LFO_DEST_PITCH]);
+  lfoToOsc2.gain(lfoDepth[LFO_DEST_PITCH] + lfoDepth[LFO_DEST_OSC2_PITCH]);
+  const float tremoloDepth = min(lfoDepth[LFO_DEST_AMPLITUDE], 1.0f);
+  tremoloMod.gain(0, 1.0f - 0.5f * tremoloDepth);
+  tremoloMod.gain(1, 0.5f * tremoloDepth);
+
+  float soundValues[NUM_PARAMS];
+  memcpy(soundValues, paramValues, sizeof(soundValues));
+  const float lfoValue = (lfoHz > 0.0f) ? sinf(lfoPhase) : 0.0f;
+  soundValues[PARAM_OSC_MIX] = constrain(soundValues[PARAM_OSC_MIX] + 0.5f * lfoDepth[LFO_DEST_OSC_MIX] * lfoValue, 0.0f, 1.0f);
+  soundValues[PARAM_RESONANCE] =
+      constrain(soundValues[PARAM_RESONANCE] + 0.5f * lfoDepth[LFO_DEST_RESONANCE] * lfoValue, 0.0f, 1.0f);
+
+  float cutoff = cutoffHzFromParam(soundValues[PARAM_CUTOFF]);
+  float resonance = resonanceFromParam(soundValues[PARAM_RESONANCE]);
+  float reverbMix = reverbMixFromParam(soundValues[PARAM_REVERB]);
+  float room = REVERB_MIN_ROOM + (reverbMix * 0.90f);
+  float octaveShift = octaveShiftFromSlider(soundValues[PARAM_OCTAVE]);
+  float osc2Ratio = powf(2.0f, osc2Semitones(soundValues[PARAM_OSC2_TUNE]) / 12.0f) *
+                    detuneRatioFromParam(soundValues[PARAM_DETUNE]);
+
+  const float osc2Level = osc2LevelFromParam(soundValues[PARAM_OSC_MIX]);
   for (AudioMixer4 *mix : oscMixes)
   {
     mix->gain(0, 1.0f - osc2Level);
     mix->gain(1, osc2Level);
   }
 
-  static float lfoPhase = 0.0f;
-  float lfoValue = 0.0f;
-  float lfoSpeed = lfoHzFromParam(paramValues[PARAM_LFO_RATE]);
-
-  if (lfoSpeed <= 0.0f)
-  {
-    lfoPhase = 0.0f;
-    lfoValue = 0.0f;
-    sine1.amplitude(0.0f);
-  }
-  else
-  {
-    lfoPhase += (2.0f * PI / 60.0f) * lfoSpeed;
-    lfoValue = sinf(lfoPhase);
-    sine1.frequency(lfoSpeed);
-    sine1.amplitude(1.0f);
-  }
-
   // The filters' control input spans FILTER_ENV_OCTAVES, so scale each source's octaves into it.
-  const float lfoModGain = lfoOctavesFromParam(paramValues[PARAM_LFO_AMOUNT]) / FILTER_ENV_OCTAVES;
-  const float filterEnvGain = filterEnvOctavesFromParam(paramValues[PARAM_FILTER_ENV_AMOUNT]) / FILTER_ENV_OCTAVES;
+  const float filterEnvGain = filterEnvOctavesFromParam(soundValues[PARAM_FILTER_ENV_AMOUNT]) / FILTER_ENV_OCTAVES;
   for (int i = 0; i < NUM_VOICES; ++i)
   {
     voiceFilters[i]->frequency(cutoff);
     voiceFilters[i]->resonance(resonance);
     filterMods[i]->gain(0, filterEnvGain);
-    filterMods[i]->gain(1, lfoModGain);
+    filterMods[i]->gain(1, lfoDepth[LFO_DEST_CUTOFF] * LFO_CUTOFF_OCTAVES / FILTER_ENV_OCTAVES);
   }
   freeverb1.roomsize(room);
   reverbSend.gain(reverbMix > 0.0f ? reverbSendGain(room) : 0.0f);
@@ -1289,21 +1478,21 @@ void loop()
 
   // Each call is a few I2C transfers, so ignore single-step jitter from the knob.
   static int lastVolumeStep = -1;
-  const int volumeStep = dacVolumeStepFromParam(paramValues[PARAM_VOLUME]);
+  const int volumeStep = dacVolumeStepFromParam(soundValues[PARAM_VOLUME]);
   if (lastVolumeStep < 0 || abs(volumeStep - lastVolumeStep) >= 2 || (volumeStep == 0) != (lastVolumeStep == 0))
   {
     lastVolumeStep = volumeStep;
     sgtl5000_1.dacVolume(static_cast<float>(volumeStep) / DAC_VOLUME_MAX_STEP);
   }
 
-  float attackMs = attackMsFromParam(paramValues[PARAM_ATTACK]);
-  float decayMs = decayMsFromParam(paramValues[PARAM_DECAY]);
-  float sustainLevel = sustainLevelFromParam(paramValues[PARAM_SUSTAIN]);
-  float releaseMs = releaseMsFromParam(paramValues[PARAM_RELEASE]);
-  float filterAttackMs = attackMsFromParam(paramValues[PARAM_FILTER_ATTACK]);
-  float filterDecayMs = decayMsFromParam(paramValues[PARAM_FILTER_DECAY]);
-  float filterSustainLevel = filterSustainLevelFromParam(paramValues[PARAM_FILTER_SUSTAIN]);
-  float filterReleaseMs = releaseMsFromParam(paramValues[PARAM_FILTER_RELEASE]);
+  float attackMs = attackMsFromParam(soundValues[PARAM_ATTACK]);
+  float decayMs = decayMsFromParam(soundValues[PARAM_DECAY]);
+  float sustainLevel = sustainLevelFromParam(soundValues[PARAM_SUSTAIN]);
+  float releaseMs = releaseMsFromParam(soundValues[PARAM_RELEASE]);
+  float filterAttackMs = attackMsFromParam(soundValues[PARAM_FILTER_ATTACK]);
+  float filterDecayMs = decayMsFromParam(soundValues[PARAM_FILTER_DECAY]);
+  float filterSustainLevel = filterSustainLevelFromParam(soundValues[PARAM_FILTER_SUSTAIN]);
+  float filterReleaseMs = releaseMsFromParam(soundValues[PARAM_FILTER_RELEASE]);
 
   const WaveCombo &combo = waveCombos[waveComboIndex];
   const WaveReadout wave = {waveShapes[combo.primary].name, waveShapes[combo.primary].type,
@@ -1325,14 +1514,8 @@ void loop()
     if (voices[i].active && voices[i].keyIndex >= 0)
     {
       const float freq = layout[voices[i].keyIndex].frequency * powf(2.0f, octaveShift);
-      const float pulseA = constrain(0.25f + (lfoValue * 0.08f), 0.18f, 0.32f);
-      const float pulseB = constrain(0.35f + (lfoValue * 0.07f), 0.28f, 0.42f);
-
       oscillators[i]->frequency(freq);
-      oscillators[i]->pulseWidth(pulseA);
-
       detuneOscillators[i]->frequency(freq * osc2Ratio);
-      detuneOscillators[i]->pulseWidth(pulseB);
     }
   }
 

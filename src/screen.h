@@ -17,14 +17,16 @@ struct MenuReadout
   bool active;
   uint32_t revision; // changes whenever the content does
 
+  // With a list, a small heading above it; with a message, the big text.
+  const char *title;
+
   // List, when items is set. headings, if set, marks section headings, drawn small between lines.
   const char *const *items;
   const bool *headings;
   int itemCount;
   int selected;
 
-  // Message otherwise: a big title and up to two small lines.
-  const char *title;
+  // Message otherwise: the title and up to two small lines.
   const char *line1;
   const char *line2;
 };

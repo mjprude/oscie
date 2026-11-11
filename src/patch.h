@@ -11,6 +11,7 @@ struct Patch
   float paramValues[NUM_PARAMS];
   int controlParam[NUM_CONTROLS];
   char wave[24]; // "Primary+Osc2" shape names, or empty for the default combo
+  int lfoTargets[NUM_LFO_TARGETS]; // LfoDest
 };
 
 constexpr int NUM_PATCH_SLOTS = 99;
