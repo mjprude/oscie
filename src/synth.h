@@ -15,10 +15,10 @@ void synthBegin();
 // Applies the current params and LFO to the audio objects. Call every loop.
 void synthUpdate();
 
-// key identifies the note for synthNoteOff; frequency is before the Octave param's shift. With all
-// voices busy, the oldest is taken.
-void synthNoteOn(int key, float frequency);
-void synthNoteOff(int key);
+// note is a MIDI note number (60 is middle C), before the Octave param's shift. With all voices
+// busy, the oldest is taken. Off releases every voice playing the note.
+void synthNoteOn(int note);
+void synthNoteOff(int note);
 
 // The oscillator shape pairs, which the encoder steps through.
 void synthStepWaveCombo(int32_t steps);

@@ -303,11 +303,11 @@ void synthSetWaveText(const char *text)
   applyWaveCombo(waveComboIndex);
 }
 
-// Voices are handed out to keys as they're pressed; with all six busy, the oldest is taken.
+// Voices are handed out to notes as they start; with all six busy, the oldest is taken.
 struct Voice
 {
   bool active;
-  int key;
+  int note;
   float frequency; // before the octave shift
   uint32_t stamp;  // when it started, for stealing the oldest
 };
@@ -355,20 +355,25 @@ int allocateVoice()
   return oldest;
 }
 
-void synthNoteOn(int key, float frequency)
+// Equal temperament, tuned to concert A.
+constexpr float TUNING_A4_HZ = 440.0f;
+constexpr int MIDI_NOTE_A4 = 69;
+
+void synthNoteOn(int note)
 {
+  const float frequency = TUNING_A4_HZ * powf(2.0f, (note - MIDI_NOTE_A4) / 12.0f);
   const int voice = allocateVoice();
-  voices[voice] = {true, key, frequency, ++voiceStampCounter};
+  voices[voice] = {true, note, frequency, ++voiceStampCounter};
   setVoicePitch(voice);
   envelopes[voice]->noteOn();
   filterEnvelopes[voice]->noteOn();
 }
 
-void synthNoteOff(int key)
+void synthNoteOff(int note)
 {
   for (int i = 0; i < NUM_VOICES; ++i)
   {
-    if (voices[i].active && voices[i].key == key)
+    if (voices[i].active && voices[i].note == note)
     {
       stopVoice(i);
     }

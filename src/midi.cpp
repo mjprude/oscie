@@ -1,8 +1,9 @@
 #include "midi.h"
 
+#include "synth.h"
+
 constexpr int MIDI_CHANNEL = 1;
 constexpr int MIDI_VELOCITY = 100;
-constexpr int MIDI_FIRST_NOTE = 48;
 constexpr int NUM_MIDI_CCS = 8;
 
 struct MidiCCState
@@ -18,14 +19,8 @@ uint8_t scaleToMidiCC(float normalized)
   return static_cast<uint8_t>(constrain(normalized * 127.0f + 0.5f, 0.0f, 127.0f));
 }
 
-void sendMidiNote(int keyIndex, bool noteOn)
+void sendMidiNote(int note, bool noteOn)
 {
-  if (keyIndex < 0)
-  {
-    return;
-  }
-
-  const int note = MIDI_FIRST_NOTE + keyIndex;
   if (noteOn)
   {
     usbMIDI.sendNoteOn(note, MIDI_VELOCITY, MIDI_CHANNEL);
@@ -53,5 +48,38 @@ void sendMidiCCIfChanged(uint8_t ccNumber, float normalized)
     usbMIDI.send_now();
     state.lastValue = mappedValue;
     state.initialized = true;
+  }
+}
+
+void onNoteOn(uint8_t channel, uint8_t note, uint8_t velocity)
+{
+  // A note-on at velocity 0 is a note-off.
+  if (velocity == 0)
+  {
+    synthNoteOff(note);
+  }
+  else
+  {
+    synthNoteOn(note);
+  }
+}
+
+void onNoteOff(uint8_t channel, uint8_t note, uint8_t velocity)
+{
+  synthNoteOff(note);
+}
+
+void midiBegin()
+{
+  usbMIDI.begin();
+  usbMIDI.setHandleNoteOn(onNoteOn);
+  usbMIDI.setHandleNoteOff(onNoteOff);
+}
+
+void pollMidi()
+{
+  while (usbMIDI.read())
+  {
+    // read() calls the handlers above.
   }
 }

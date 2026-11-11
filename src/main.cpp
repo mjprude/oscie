@@ -24,37 +24,16 @@ void scanI2C()
   }
 }
 
-struct KeyDefinition
-{
-  const char *name;
-  int pin;
-  float frequency;
-};
+// The keyboard's pins, lowest key first. Each plays MIDI_FIRST_NOTE plus its position.
+const int keyPins[] = {2, 3, 4, 5, 9, 32, 31, 30, 29, 28, 33, 34, 35, 36, 37};
 
-KeyDefinition layout[] = {
-    {"C", 2, 130.81f},
-    {"C#", 3, 138.59f},
-    {"D", 4, 146.83f},
-    {"D#", 5, 155.56f},
-    {"E", 9, 164.81f},
-    {"F", 32, 174.61f},
-    {"F#", 31, 185.00f},
-    {"G", 30, 196.00f},
-    {"G#", 29, 207.65f},
-    {"A", 28, 220.00f},
-    {"A#", 33, 233.08f},
-    {"B", 34, 246.94f},
-    {"C2", 35, 261.63f},
-    {"C#2", 36, 277.18f},
-    {"D2", 37, 293.66f}};
-
-constexpr size_t NUM_KEYS = sizeof(layout) / sizeof(layout[0]);
+constexpr size_t NUM_KEYS = sizeof(keyPins) / sizeof(keyPins[0]);
 bool prevKeyDown[NUM_KEYS] = {};
 
 void setup()
 {
   Serial.begin(115200);
-  usbMIDI.begin();
+  midiBegin();
   synthBegin();
 
   Wire1.begin();
@@ -67,7 +46,7 @@ void setup()
   controlsBegin();
   for (size_t i = 0; i < NUM_KEYS; i++)
   {
-    pinMode(layout[i].pin, INPUT_PULLUP);
+    pinMode(keyPins[i], INPUT_PULLUP);
   }
 
   if (screenBegin())
@@ -79,6 +58,7 @@ void setup()
 void loop()
 {
   pollSerialCommands();
+  pollMidi();
 
   const ControlsInput input = readControls();
   const bool toggleScreen = updateMenu(input);
@@ -102,18 +82,19 @@ void loop()
   bool keyDown[NUM_KEYS] = {};
   for (size_t k = 0; k < NUM_KEYS; ++k)
   {
-    keyDown[k] = (digitalRead(layout[k].pin) == LOW);
+    keyDown[k] = (digitalRead(keyPins[k]) == LOW);
+    const int note = MIDI_FIRST_NOTE + static_cast<int>(k);
 
     if (keyDown[k] && !prevKeyDown[k])
     {
-      synthNoteOn(static_cast<int>(k), layout[k].frequency);
-      sendMidiNote(static_cast<int>(k), true);
+      synthNoteOn(note);
+      sendMidiNote(note, true);
     }
 
     if (!keyDown[k] && prevKeyDown[k])
     {
-      synthNoteOff(static_cast<int>(k));
-      sendMidiNote(static_cast<int>(k), false);
+      synthNoteOff(note);
+      sendMidiNote(note, false);
     }
 
     prevKeyDown[k] = keyDown[k];
