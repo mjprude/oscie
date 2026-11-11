@@ -122,6 +122,7 @@ float attackMsFromParam(float value);
 float decayMsFromParam(float value);
 float sustainLevelFromParam(float value);
 float releaseMsFromParam(float value);
+float octaveShiftFromParam(float value); // in octaves
 float cutoffHzFromParam(float value);
 float resonanceFromParam(float value);
 // The filter envelope can open the cutoff up by this many octaves at full amount.

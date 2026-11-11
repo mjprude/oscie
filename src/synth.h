@@ -1,0 +1,27 @@
+#pragma once
+
+#include <Arduino.h>
+
+#include "screen.h"
+
+// The sound engine: the audio graph, six voices, the oscillator shape pairs and the LFO. It plays
+// whatever paramValues and lfoTargets (params.h) say.
+
+constexpr int NUM_VOICES = 6;
+
+// Starts audio and gives the audio objects their fixed settings. Call once, early in setup.
+void synthBegin();
+
+// Applies the current params and LFO to the audio objects. Call every loop.
+void synthUpdate();
+
+// key identifies the note for synthNoteOff; frequency is before the Octave param's shift. With all
+// voices busy, the oldest is taken.
+void synthNoteOn(int key, float frequency);
+void synthNoteOff(int key);
+
+// The oscillator shape pairs, which the encoder steps through.
+void synthStepWaveCombo(int32_t steps);
+WaveReadout synthWaveReadout();
+void synthWaveText(char *buf, size_t len); // "Saw+Tri"
+void synthSetWaveText(const char *text);   // anything unrecognized gets the first pair

@@ -1,6 +1,5 @@
 #include "params.h"
 
-#include "audio_helpers.h"
 
 float paramValues[NUM_PARAMS] = {};
 
@@ -69,6 +68,11 @@ float sustainLevelFromParam(float value)
 float releaseMsFromParam(float value)
 {
   return 10.0f + (value * 5000.0f);
+}
+
+float octaveShiftFromParam(float value)
+{
+  return (value * 4.0f) - 2.0f;
 }
 
 float cutoffHzFromParam(float value)
@@ -171,7 +175,7 @@ void formatRelease(char *buf, size_t len, float value)
 
 void formatOctave(char *buf, size_t len, float value)
 {
-  formatValue(buf, len, octaveShiftFromSlider(value), 2, "", true);
+  formatValue(buf, len, octaveShiftFromParam(value), 2, "", true);
 }
 
 void formatFilterEnvAmount(char *buf, size_t len, float value)
@@ -307,11 +311,6 @@ float paramFromFilterEnvOctaves(float octaves)
 float paramFromFilterSustainLevel(float level)
 {
   return level;
-}
-
-float octaveShiftFromParam(float value)
-{
-  return octaveShiftFromSlider(value);
 }
 
 float paramFromOctaveShift(float octaves)

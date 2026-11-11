@@ -1,0 +1,548 @@
+#include "synth.h"
+
+#include <Audio.h>
+
+#include "params.h"
+
+// clang-format off: the Audio System Design Tool only reads "//xy=" with no space
+// GUItool: begin automatically generated code
+AudioSynthWaveformModulated waveform1; //xy=100,90
+AudioSynthWaveformModulated waveform2; //xy=100,200
+AudioSynthWaveformModulated waveform3; //xy=100,310
+AudioSynthWaveformModulated waveform4; //xy=100,420
+AudioSynthWaveformModulated waveform5; //xy=100,530
+AudioSynthWaveformModulated waveform6; //xy=100,640
+// waveform1-6 and detune1-6 are each voice's two oscillators. Their input 0 takes the LFO, through
+// lfoToOsc1 and lfoToOsc2, for pitch modulation.
+AudioSynthWaveformModulated detune1; //xy=100,125
+AudioSynthWaveformModulated detune2; //xy=100,235
+AudioSynthWaveformModulated detune3; //xy=100,345
+AudioSynthWaveformModulated detune4; //xy=100,455
+AudioSynthWaveformModulated detune5; //xy=100,565
+AudioSynthWaveformModulated detune6; //xy=100,675
+// Each voice's oscillator pair, summed before its filter (an input only takes one connection).
+AudioMixer4 oscMix1; //xy=280,105
+AudioMixer4 oscMix2; //xy=280,215
+AudioMixer4 oscMix3; //xy=280,325
+AudioMixer4 oscMix4; //xy=280,435
+AudioMixer4 oscMix5; //xy=280,545
+AudioMixer4 oscMix6; //xy=280,655
+// The LFO, and how much of it reaches each oscillator's pitch.
+AudioSynthWaveform lfo; //xy=280,30
+AudioAmplifier lfoToOsc1; //xy=440,0
+AudioAmplifier lfoToOsc2; //xy=440,40
+// A steady 1, shaped by the filter envelopes and offsetting the tremolo.
+AudioSynthWaveformDc constantOne; //xy=100,30
+// Each voice's filter, with its own envelope. The envelope shapes constantOne into a control
+// signal, which filterMod mixes with the LFO into the filter's cutoff input.
+AudioEffectEnvelope filterEnv1; //xy=280,165
+AudioEffectEnvelope filterEnv2; //xy=280,275
+AudioEffectEnvelope filterEnv3; //xy=280,385
+AudioEffectEnvelope filterEnv4; //xy=280,495
+AudioEffectEnvelope filterEnv5; //xy=280,605
+AudioEffectEnvelope filterEnv6; //xy=280,715
+// filterMod: ch0 filter envelope, ch1 LFO
+AudioMixer4 filterMod1; //xy=440,160
+AudioMixer4 filterMod2; //xy=440,270
+AudioMixer4 filterMod3; //xy=440,380
+AudioMixer4 filterMod4; //xy=440,490
+AudioMixer4 filterMod5; //xy=440,600
+AudioMixer4 filterMod6; //xy=440,710
+AudioFilterStateVariable voiceFilter1; //xy=600,120
+AudioFilterStateVariable voiceFilter2; //xy=600,230
+AudioFilterStateVariable voiceFilter3; //xy=600,340
+AudioFilterStateVariable voiceFilter4; //xy=600,450
+AudioFilterStateVariable voiceFilter5; //xy=600,560
+AudioFilterStateVariable voiceFilter6; //xy=600,670
+AudioEffectEnvelope envelope1; //xy=760,115
+AudioEffectEnvelope envelope2; //xy=760,225
+AudioEffectEnvelope envelope3; //xy=760,335
+AudioEffectEnvelope envelope4; //xy=760,445
+AudioEffectEnvelope envelope5; //xy=760,555
+AudioEffectEnvelope envelope6; //xy=760,665
+AudioMixer4 voiceMixA; //xy=930,280
+AudioMixer4 voiceMixB; //xy=930,590
+AudioMixer4 voiceMixMain; //xy=1090,435
+AudioEffectWaveshaper waveshape1; //xy=1250,435
+// Tremolo: the mix multiplied by tremoloMod, a steady level plus the LFO.
+AudioMixer4 tremoloMod; //xy=1090,560
+AudioEffectMultiply tremolo; //xy=1250,520
+AudioAmplifier amp1; //xy=1400,435
+// reverbSend: level into the reverb, see reverbSendGain()
+AudioAmplifier reverbSend; //xy=1550,380
+AudioEffectFreeverb freeverb1; //xy=1700,380
+// outMix: ch0 dry, ch1 reverb
+AudioMixer4 outMix; //xy=1850,435
+AudioOutputI2S i2s1; //xy=2020,380
+AudioOutputUSB usb1; //xy=2020,440
+AudioConnection patchCord1(waveform1, 0, oscMix1, 0);
+AudioConnection patchCord2(waveform2, 0, oscMix2, 0);
+AudioConnection patchCord3(waveform3, 0, oscMix3, 0);
+AudioConnection patchCord4(waveform4, 0, oscMix4, 0);
+AudioConnection patchCord5(waveform5, 0, oscMix5, 0);
+AudioConnection patchCord6(waveform6, 0, oscMix6, 0);
+AudioConnection patchCord7(detune1, 0, oscMix1, 1);
+AudioConnection patchCord8(detune2, 0, oscMix2, 1);
+AudioConnection patchCord9(detune3, 0, oscMix3, 1);
+AudioConnection patchCord10(detune4, 0, oscMix4, 1);
+AudioConnection patchCord11(detune5, 0, oscMix5, 1);
+AudioConnection patchCord12(detune6, 0, oscMix6, 1);
+AudioConnection patchCordOscMix1(oscMix1, 0, voiceFilter1, 0);
+AudioConnection patchCordOscMix2(oscMix2, 0, voiceFilter2, 0);
+AudioConnection patchCordOscMix3(oscMix3, 0, voiceFilter3, 0);
+AudioConnection patchCordOscMix4(oscMix4, 0, voiceFilter4, 0);
+AudioConnection patchCordOscMix5(oscMix5, 0, voiceFilter5, 0);
+AudioConnection patchCordOscMix6(oscMix6, 0, voiceFilter6, 0);
+AudioConnection patchCordFilterEnv1(constantOne, filterEnv1);
+AudioConnection patchCordFilterEnv2(constantOne, filterEnv2);
+AudioConnection patchCordFilterEnv3(constantOne, filterEnv3);
+AudioConnection patchCordFilterEnv4(constantOne, filterEnv4);
+AudioConnection patchCordFilterEnv5(constantOne, filterEnv5);
+AudioConnection patchCordFilterEnv6(constantOne, filterEnv6);
+AudioConnection patchCordFilterEnvMod1(filterEnv1, 0, filterMod1, 0);
+AudioConnection patchCordFilterEnvMod2(filterEnv2, 0, filterMod2, 0);
+AudioConnection patchCordFilterEnvMod3(filterEnv3, 0, filterMod3, 0);
+AudioConnection patchCordFilterEnvMod4(filterEnv4, 0, filterMod4, 0);
+AudioConnection patchCordFilterEnvMod5(filterEnv5, 0, filterMod5, 0);
+AudioConnection patchCordFilterEnvMod6(filterEnv6, 0, filterMod6, 0);
+AudioConnection patchCordFilterMod1(filterMod1, 0, voiceFilter1, 1);
+AudioConnection patchCordFilterMod2(filterMod2, 0, voiceFilter2, 1);
+AudioConnection patchCordFilterMod3(filterMod3, 0, voiceFilter3, 1);
+AudioConnection patchCordFilterMod4(filterMod4, 0, voiceFilter4, 1);
+AudioConnection patchCordFilterMod5(filterMod5, 0, voiceFilter5, 1);
+AudioConnection patchCordFilterMod6(filterMod6, 0, voiceFilter6, 1);
+AudioConnection patchCordVoiceFilter1(voiceFilter1, 0, envelope1, 0);
+AudioConnection patchCordVoiceFilter2(voiceFilter2, 0, envelope2, 0);
+AudioConnection patchCordVoiceFilter3(voiceFilter3, 0, envelope3, 0);
+AudioConnection patchCordVoiceFilter4(voiceFilter4, 0, envelope4, 0);
+AudioConnection patchCordVoiceFilter5(voiceFilter5, 0, envelope5, 0);
+AudioConnection patchCordVoiceFilter6(voiceFilter6, 0, envelope6, 0);
+AudioConnection patchCord13(envelope1, 0, voiceMixA, 0);
+AudioConnection patchCord14(envelope2, 0, voiceMixA, 1);
+AudioConnection patchCord15(envelope3, 0, voiceMixA, 2);
+AudioConnection patchCord16(envelope4, 0, voiceMixA, 3);
+AudioConnection patchCord17(envelope5, 0, voiceMixB, 0);
+AudioConnection patchCord18(envelope6, 0, voiceMixB, 1);
+AudioConnection patchCord19(voiceMixA, 0, voiceMixMain, 0);
+AudioConnection patchCord20(voiceMixB, 0, voiceMixMain, 1);
+AudioConnection patchCord21(voiceMixMain, waveshape1);
+AudioConnection patchCordLfoToOsc1(lfo, lfoToOsc1);
+AudioConnection patchCordLfoToOsc2(lfo, lfoToOsc2);
+AudioConnection patchCordLfoOsc1(lfoToOsc1, 0, waveform1, 0);
+AudioConnection patchCordLfoOsc2(lfoToOsc1, 0, waveform2, 0);
+AudioConnection patchCordLfoOsc3(lfoToOsc1, 0, waveform3, 0);
+AudioConnection patchCordLfoOsc4(lfoToOsc1, 0, waveform4, 0);
+AudioConnection patchCordLfoOsc5(lfoToOsc1, 0, waveform5, 0);
+AudioConnection patchCordLfoOsc6(lfoToOsc1, 0, waveform6, 0);
+AudioConnection patchCordLfoDetune1(lfoToOsc2, 0, detune1, 0);
+AudioConnection patchCordLfoDetune2(lfoToOsc2, 0, detune2, 0);
+AudioConnection patchCordLfoDetune3(lfoToOsc2, 0, detune3, 0);
+AudioConnection patchCordLfoDetune4(lfoToOsc2, 0, detune4, 0);
+AudioConnection patchCordLfoDetune5(lfoToOsc2, 0, detune5, 0);
+AudioConnection patchCordLfoDetune6(lfoToOsc2, 0, detune6, 0);
+AudioConnection patchCordLfoMod1(lfo, 0, filterMod1, 1);
+AudioConnection patchCordLfoMod2(lfo, 0, filterMod2, 1);
+AudioConnection patchCordLfoMod3(lfo, 0, filterMod3, 1);
+AudioConnection patchCordLfoMod4(lfo, 0, filterMod4, 1);
+AudioConnection patchCordLfoMod5(lfo, 0, filterMod5, 1);
+AudioConnection patchCordLfoMod6(lfo, 0, filterMod6, 1);
+AudioConnection patchCordTremoloDc(constantOne, 0, tremoloMod, 0);
+AudioConnection patchCordTremoloLfo(lfo, 0, tremoloMod, 1);
+AudioConnection patchCord22(waveshape1, 0, tremolo, 0);
+AudioConnection patchCordTremoloMod(tremoloMod, 0, tremolo, 1);
+AudioConnection patchCordTremolo(tremolo, 0, amp1, 0);
+AudioConnection patchCord25(amp1, reverbSend);
+AudioConnection patchCord26(reverbSend, freeverb1);
+AudioConnection patchCord27(amp1, 0, outMix, 0);
+AudioConnection patchCord28(freeverb1, 0, outMix, 1);
+AudioConnection patchCord30(outMix, 0, i2s1, 0);
+AudioConnection patchCord31(outMix, 0, i2s1, 1);
+AudioConnection patchCord32(outMix, 0, usb1, 0);
+AudioConnection patchCord33(outMix, 0, usb1, 1);
+AudioRecordQueue scopeQueue; //xy=2020,560
+AudioConnection patchCord34(outMix, 0, scopeQueue, 0);
+AudioControlSGTL5000 sgtl5000_1; //xy=2020,640
+// GUItool: end automatically generated code
+// clang-format on
+
+AudioSynthWaveformModulated *const oscillators[NUM_VOICES] = {
+    &waveform1, &waveform2, &waveform3, &waveform4, &waveform5, &waveform6};
+AudioSynthWaveformModulated *const detuneOscillators[NUM_VOICES] = {
+    &detune1, &detune2, &detune3, &detune4, &detune5, &detune6};
+AudioMixer4 *const oscMixes[NUM_VOICES] = {&oscMix1, &oscMix2, &oscMix3, &oscMix4, &oscMix5, &oscMix6};
+AudioEffectEnvelope *const envelopes[NUM_VOICES] = {
+    &envelope1, &envelope2, &envelope3, &envelope4, &envelope5, &envelope6};
+AudioEffectEnvelope *const filterEnvelopes[NUM_VOICES] = {
+    &filterEnv1, &filterEnv2, &filterEnv3, &filterEnv4, &filterEnv5, &filterEnv6};
+AudioMixer4 *const filterMods[NUM_VOICES] = {
+    &filterMod1, &filterMod2, &filterMod3, &filterMod4, &filterMod5, &filterMod6};
+AudioFilterStateVariable *const voiceFilters[NUM_VOICES] = {
+    &voiceFilter1, &voiceFilter2, &voiceFilter3, &voiceFilter4, &voiceFilter5, &voiceFilter6};
+
+struct WaveShape
+{
+  const char *name;
+  short type;
+};
+
+const WaveShape waveShapes[] = {
+    {"Square", WAVEFORM_SQUARE},
+    {"Saw", WAVEFORM_SAWTOOTH},
+    {"Tri", WAVEFORM_TRIANGLE},
+    {"Sine", WAVEFORM_SINE},
+};
+
+constexpr int NUM_WAVE_SHAPES = sizeof(waveShapes) / sizeof(waveShapes[0]);
+
+struct WaveCombo
+{
+  int primary;
+  int detune;
+};
+
+// Every unordered pair of shapes, including doubles (Sine+Sine, Sine+Saw, ...).
+constexpr int NUM_WAVE_COMBOS = NUM_WAVE_SHAPES * (NUM_WAVE_SHAPES + 1) / 2;
+WaveCombo waveCombos[NUM_WAVE_COMBOS];
+int waveComboIndex = 0;
+
+void buildWaveCombos()
+{
+  int n = 0;
+  for (int a = 0; a < NUM_WAVE_SHAPES; ++a)
+  {
+    for (int b = a; b < NUM_WAVE_SHAPES; ++b)
+    {
+      waveCombos[n++] = {a, b};
+    }
+  }
+}
+
+void applyWaveCombo(int comboIndex)
+{
+  const WaveCombo &combo = waveCombos[comboIndex];
+  for (int i = 0; i < NUM_VOICES; ++i)
+  {
+    oscillators[i]->begin(waveShapes[combo.primary].type);
+    detuneOscillators[i]->begin(waveShapes[combo.detune].type);
+  }
+}
+
+static int wrapIndex(int index, int count)
+{
+  return (index % count + count) % count;
+}
+
+void synthStepWaveCombo(int32_t steps)
+{
+  waveComboIndex = wrapIndex(waveComboIndex + steps, NUM_WAVE_COMBOS);
+  applyWaveCombo(waveComboIndex);
+}
+
+WaveReadout synthWaveReadout()
+{
+  const WaveCombo &combo = waveCombos[waveComboIndex];
+  return {waveShapes[combo.primary].name, waveShapes[combo.primary].type,
+          waveShapes[combo.detune].name, waveShapes[combo.detune].type};
+}
+
+void synthWaveText(char *buf, size_t len)
+{
+  const WaveCombo &combo = waveCombos[waveComboIndex];
+  snprintf(buf, len, "%s+%s", waveShapes[combo.primary].name, waveShapes[combo.detune].name);
+}
+
+int shapeFromName(const char *name, size_t length)
+{
+  for (int i = 0; i < NUM_WAVE_SHAPES; ++i)
+  {
+    if (strlen(waveShapes[i].name) == length && strncmp(waveShapes[i].name, name, length) == 0)
+    {
+      return i;
+    }
+  }
+  return -1;
+}
+
+void synthSetWaveText(const char *text)
+{
+  waveComboIndex = 0;
+  const char *plus = strchr(text, '+');
+  if (plus != nullptr)
+  {
+    const int primary = shapeFromName(text, plus - text);
+    const int detune = shapeFromName(plus + 1, strlen(plus + 1));
+    for (int i = 0; i < NUM_WAVE_COMBOS; ++i)
+    {
+      if (waveCombos[i].primary == primary && waveCombos[i].detune == detune)
+      {
+        waveComboIndex = i;
+      }
+    }
+  }
+  applyWaveCombo(waveComboIndex);
+}
+
+// Voices are handed out to keys as they're pressed; with all six busy, the oldest is taken.
+struct Voice
+{
+  bool active;
+  int key;
+  float frequency; // before the octave shift
+  uint32_t stamp;  // when it started, for stealing the oldest
+};
+
+Voice voices[NUM_VOICES] = {};
+uint32_t voiceStampCounter = 0;
+
+// Set by synthUpdate(), for notes that start between updates.
+float currentOctaveShift = 0.0f;
+float currentOsc2Ratio = 1.0f;
+
+void setVoicePitch(int voice)
+{
+  const float freq = voices[voice].frequency * powf(2.0f, currentOctaveShift);
+  oscillators[voice]->frequency(freq);
+  detuneOscillators[voice]->frequency(freq * currentOsc2Ratio);
+}
+
+void stopVoice(int voice)
+{
+  envelopes[voice]->noteOff();
+  filterEnvelopes[voice]->noteOff();
+  voices[voice].active = false;
+}
+
+int allocateVoice()
+{
+  for (int i = 0; i < NUM_VOICES; ++i)
+  {
+    if (!voices[i].active)
+    {
+      return i;
+    }
+  }
+
+  int oldest = 0;
+  for (int i = 1; i < NUM_VOICES; ++i)
+  {
+    if (voices[i].stamp < voices[oldest].stamp)
+    {
+      oldest = i;
+    }
+  }
+  stopVoice(oldest);
+  return oldest;
+}
+
+void synthNoteOn(int key, float frequency)
+{
+  const int voice = allocateVoice();
+  voices[voice] = {true, key, frequency, ++voiceStampCounter};
+  setVoicePitch(voice);
+  envelopes[voice]->noteOn();
+  filterEnvelopes[voice]->noteOn();
+}
+
+void synthNoteOff(int key)
+{
+  for (int i = 0; i < NUM_VOICES; ++i)
+  {
+    if (voices[i].active && voices[i].key == key)
+    {
+      stopVoice(i);
+    }
+  }
+}
+
+// Freeverb's comb filters ring louder as room size (feedback) goes up, and with several notes
+// held they saturate inside the effect and crackle. Scale the send into the reverb by the combs'
+// power gain so the level stays roughly constant across the room-size range.
+constexpr float REVERB_SEND_GAIN = 1.0f;
+constexpr float REVERB_MIN_ROOM = 0.05f;
+
+float reverbCombFeedback(float room)
+{
+  // Mirrors AudioEffectFreeverb::roomsize().
+  return (constrain(room, 0.0f, 1.0f) * 9175.04f + 22937.0f) / 32768.0f;
+}
+
+float reverbSendGain(float room)
+{
+  const float g = reverbCombFeedback(room);
+  const float g0 = reverbCombFeedback(REVERB_MIN_ROOM);
+  return REVERB_SEND_GAIN * sqrtf((1.0f - g * g) / (1.0f - g0 * g0));
+}
+
+// Osc 2 Tune in semitones, with hysteresis so a knob resting on a boundary doesn't flip between
+// two pitches. The screen rounds plainly, so right at a boundary it can be one off.
+int osc2Semitones(float value)
+{
+  static int current = 0;
+  const float target = value * 2.0f * OSC2_TUNE_RANGE - OSC2_TUNE_RANGE;
+  if (fabsf(target - current) > 0.6f)
+  {
+    current = osc2SemitonesFromParam(value);
+  }
+  return current;
+}
+
+// A gentle saturation on the voice mix: tanh(x), scaled so full scale stays full scale.
+void buildSaturationCurve()
+{
+  constexpr int TABLE_SIZE = 257;
+  static float table[TABLE_SIZE];
+  for (int i = 0; i < TABLE_SIZE; i++)
+  {
+    const float x = ((float)i / (TABLE_SIZE - 1)) * 2.0f - 1.0f;
+    table[i] = tanhf(x) / tanhf(1.0f);
+  }
+  waveshape1.shape(table, TABLE_SIZE);
+}
+
+void synthBegin()
+{
+  AudioMemory(120);
+
+  sgtl5000_1.enable();
+  // The headphone amp sits at 0dB; the Volume param works through the DAC, which ramps smoothly.
+  sgtl5000_1.volume(0.8f);
+  sgtl5000_1.dacVolumeRamp();
+
+  buildWaveCombos();
+  for (int i = 0; i < NUM_VOICES; ++i)
+  {
+    oscillators[i]->amplitude(0.24f);
+    oscillators[i]->frequencyModulation(LFO_PITCH_OCTAVES);
+    detuneOscillators[i]->amplitude(0.24f); // matches the primary; Osc Mix balances them
+    detuneOscillators[i]->frequencyModulation(LFO_PITCH_OCTAVES);
+    voiceFilters[i]->octaveControl(FILTER_ENV_OCTAVES);
+  }
+  applyWaveCombo(waveComboIndex);
+
+  for (int ch = 0; ch < 4; ++ch)
+  {
+    voiceMixA.gain(ch, 0.35f);
+    voiceMixB.gain(ch, 0.35f);
+    voiceMixMain.gain(ch, 0.80f);
+  }
+
+  buildSaturationCurve();
+
+  constantOne.amplitude(1.0f);
+  lfo.begin(WAVEFORM_SINE);
+
+  amp1.gain(0.90f);
+  reverbSend.gain(0.0f);
+  freeverb1.roomsize(REVERB_MIN_ROOM);
+  freeverb1.damping(0.25f);
+}
+
+void synthUpdate()
+{
+  // The LFO. Cutoff, the pitches and Amplitude take the audio LFO through their mod inputs; Osc
+  // Mix and Resonance are nudged here from a software phase at the same rate. The two aren't
+  // phase-locked (the audio LFO can't be reset without a jump, which clicks), so they only share
+  // a rate. The sound uses a copy of the values with the nudges, while the knobs, screen and
+  // patches keep the unmodulated ones.
+  static float lfoPhase = 0.0f;
+  static uint32_t lastLfoMicros = 0;
+  const uint32_t nowMicros = micros();
+  const float lfoHz = lfoHzFromParam(paramValues[PARAM_LFO_RATE]);
+  if (lfoHz > 0.0f)
+  {
+    lfoPhase = fmodf(lfoPhase + 2.0f * PI * lfoHz * (nowMicros - lastLfoMicros) * 1e-6f, 2.0f * PI);
+    lfo.frequency(lfoHz);
+    lfo.amplitude(1.0f);
+  }
+  else
+  {
+    lfoPhase = 0.0f;
+    lfo.amplitude(0.0f);
+  }
+  lastLfoMicros = nowMicros;
+
+  // Both targets on one destination add up.
+  float lfoDepth[NUM_LFO_DESTS] = {};
+  for (int i = 0; i < NUM_LFO_TARGETS; ++i)
+  {
+    lfoDepth[lfoTargets[i]] += lfoDepthFromParam(paramValues[PARAM_LFO_AMOUNT]);
+  }
+
+  lfoToOsc1.gain(lfoDepth[LFO_DEST_PITCH]);
+  lfoToOsc2.gain(lfoDepth[LFO_DEST_PITCH] + lfoDepth[LFO_DEST_OSC2_PITCH]);
+  const float tremoloDepth = min(lfoDepth[LFO_DEST_AMPLITUDE], 1.0f);
+  tremoloMod.gain(0, 1.0f - 0.5f * tremoloDepth);
+  tremoloMod.gain(1, 0.5f * tremoloDepth);
+
+  float soundValues[NUM_PARAMS];
+  memcpy(soundValues, paramValues, sizeof(soundValues));
+  const float lfoValue = (lfoHz > 0.0f) ? sinf(lfoPhase) : 0.0f;
+  soundValues[PARAM_OSC_MIX] = constrain(soundValues[PARAM_OSC_MIX] + 0.5f * lfoDepth[LFO_DEST_OSC_MIX] * lfoValue, 0.0f, 1.0f);
+  soundValues[PARAM_RESONANCE] =
+      constrain(soundValues[PARAM_RESONANCE] + 0.5f * lfoDepth[LFO_DEST_RESONANCE] * lfoValue, 0.0f, 1.0f);
+
+  float cutoff = cutoffHzFromParam(soundValues[PARAM_CUTOFF]);
+  float resonance = resonanceFromParam(soundValues[PARAM_RESONANCE]);
+  float reverbMix = reverbMixFromParam(soundValues[PARAM_REVERB]);
+  float room = REVERB_MIN_ROOM + (reverbMix * 0.90f);
+  currentOctaveShift = octaveShiftFromParam(soundValues[PARAM_OCTAVE]);
+  currentOsc2Ratio = powf(2.0f, osc2Semitones(soundValues[PARAM_OSC2_TUNE]) / 12.0f) *
+                     detuneRatioFromParam(soundValues[PARAM_DETUNE]);
+
+  const float osc2Level = osc2LevelFromParam(soundValues[PARAM_OSC_MIX]);
+  for (AudioMixer4 *mix : oscMixes)
+  {
+    mix->gain(0, 1.0f - osc2Level);
+    mix->gain(1, osc2Level);
+  }
+
+  // The filters' control input spans FILTER_ENV_OCTAVES, so scale each source's octaves into it.
+  const float filterEnvGain = filterEnvOctavesFromParam(soundValues[PARAM_FILTER_ENV_AMOUNT]) / FILTER_ENV_OCTAVES;
+  for (int i = 0; i < NUM_VOICES; ++i)
+  {
+    voiceFilters[i]->frequency(cutoff);
+    voiceFilters[i]->resonance(resonance);
+    filterMods[i]->gain(0, filterEnvGain);
+    filterMods[i]->gain(1, lfoDepth[LFO_DEST_CUTOFF] * LFO_CUTOFF_OCTAVES / FILTER_ENV_OCTAVES);
+  }
+  freeverb1.roomsize(room);
+  reverbSend.gain(reverbMix > 0.0f ? reverbSendGain(room) : 0.0f);
+  outMix.gain(0, 1.0f - (0.5f * reverbMix));
+  outMix.gain(1, reverbMix);
+
+  // Each call is a few I2C transfers, so ignore single-step jitter from the knob.
+  static int lastVolumeStep = -1;
+  const int volumeStep = dacVolumeStepFromParam(soundValues[PARAM_VOLUME]);
+  if (lastVolumeStep < 0 || abs(volumeStep - lastVolumeStep) >= 2 || (volumeStep == 0) != (lastVolumeStep == 0))
+  {
+    lastVolumeStep = volumeStep;
+    sgtl5000_1.dacVolume(static_cast<float>(volumeStep) / DAC_VOLUME_MAX_STEP);
+  }
+
+  float attackMs = attackMsFromParam(soundValues[PARAM_ATTACK]);
+  float decayMs = decayMsFromParam(soundValues[PARAM_DECAY]);
+  float sustainLevel = sustainLevelFromParam(soundValues[PARAM_SUSTAIN]);
+  float releaseMs = releaseMsFromParam(soundValues[PARAM_RELEASE]);
+  float filterAttackMs = attackMsFromParam(soundValues[PARAM_FILTER_ATTACK]);
+  float filterDecayMs = decayMsFromParam(soundValues[PARAM_FILTER_DECAY]);
+  float filterSustainLevel = filterSustainLevelFromParam(soundValues[PARAM_FILTER_SUSTAIN]);
+  float filterReleaseMs = releaseMsFromParam(soundValues[PARAM_FILTER_RELEASE]);
+
+  for (int i = 0; i < NUM_VOICES; ++i)
+  {
+    envelopes[i]->attack(attackMs);
+    envelopes[i]->decay(decayMs);
+    envelopes[i]->sustain(sustainLevel);
+    envelopes[i]->release(releaseMs);
+    filterEnvelopes[i]->attack(filterAttackMs);
+    filterEnvelopes[i]->decay(filterDecayMs);
+    filterEnvelopes[i]->sustain(filterSustainLevel);
+    filterEnvelopes[i]->release(filterReleaseMs);
+
+    if (voices[i].active)
+    {
+      setVoicePitch(i);
+    }
+  }
+
+}
