@@ -7,6 +7,7 @@
 #include "audio_helpers.h"
 #include <Adafruit_seesaw.h>
 #include "params.h"
+#include "patch.h"
 #include "screen.h"
 
 // GUItool: begin automatically generated code
@@ -320,93 +321,361 @@ int pickupHint(int control, float reading)
   return paramValues[controlParam[control]] > reading ? 1 : -1;
 }
 
-// Assigning a knob: hold the encoder button and move a knob to pick it, then turn the encoder
-// to choose its param and tap to confirm. The picked knob changes nothing until then. Params
-// another knob already drives are skipped.
-enum class AssignState
+// The encoder button's menus.
+// Assigning a knob: hold the button and move a knob to pick it, then turn the encoder to choose
+// its param and tap to confirm. The picked knob changes nothing until then. Params another knob
+// already drives aren't offered.
+// Patches: hold the button without moving a knob and let go, then pick Load or Save and a slot.
+enum class MenuState
 {
   Idle,
-  Holding,   // button down, waiting for a knob to move
-  Selecting, // knob picked, encoder chooses its param
+  Holding,      // button down, waiting for a knob to move or the button to come up
+  Selecting,    // knob picked, encoder chooses its param
+  PatchAction,  // Load / Save
+  PatchSlot,    // which slot to load or save
+  PatchConfirm, // overwrite a saved slot?
+  PatchMessage, // the result, briefly, then back to Idle
 };
 
-constexpr uint32_t ASSIGN_HOLD_MS = 300;      // a press longer than this is a hold, not a tap
-constexpr uint32_t ASSIGN_TIMEOUT_MS = 10000; // Selecting cancels after this long without input
+constexpr uint32_t MENU_HOLD_MS = 300;      // a press longer than this is a hold, not a tap
+constexpr uint32_t MENU_TIMEOUT_MS = 30000; // menus close after this long without input
+constexpr uint32_t MENU_MESSAGE_MS = 1000;
 
-AssignState assignState = AssignState::Idle;
+MenuState menuState = MenuState::Idle;
+uint32_t menuChangedMs = 0; // when the button went down (Holding), or the last input
+uint32_t menuRevision = 0;  // bumped whenever what the menu shows changes, so the screen redraws
+
+// The list on screen, in the states that show one.
+constexpr int MAX_MENU_ITEMS = NUM_PATCH_SLOTS + 2;
+const char *menuItems[MAX_MENU_ITEMS];
+int menuItemCount = 0;
+int menuSelected = 0;
+
 int assignControl = SCREEN_CONTROL_NONE;
-int assignParam = 0;
 bool assignHoldReleased = false; // the release that ends the picking hold doesn't confirm
-uint32_t assignChangedMs = 0;    // when the button went down (Holding) or the last input (Selecting)
+int assignParams[NUM_PARAMS];    // the param behind each item while Selecting
 
-// Moves param by steps, skipping params another control drives. control's own param is never
-// skipped, so this always lands somewhere.
-int stepParam(int param, int32_t steps, int control)
+enum PatchAction
 {
-  const int direction = steps > 0 ? 1 : -1;
-  for (int32_t n = abs(steps); n > 0; --n)
-  {
-    do
-    {
-      param = wrapIndex(param + direction, NUM_PARAMS);
-    } while (controlOwningParam(param, control) >= 0);
-  }
-  return param;
+  PATCH_LOAD,
+  PATCH_SAVE,
+};
+
+// What each item is while PatchSlot: a slot number, or one of these.
+constexpr int PATCH_ITEM_BACK = -1;
+constexpr int PATCH_ITEM_INIT = 0;
+
+PatchAction patchAction = PATCH_LOAD;
+int patchSlots[MAX_MENU_ITEMS];
+bool patchSlotSaved[NUM_PATCH_SLOTS + 1];
+char patchSlotLabels[NUM_PATCH_SLOTS + 1][12];
+int patchConfirmSlot = 0;
+int currentPatchSlot = 0; // the last slot loaded or saved, 0 for none
+char menuMessageTitle[16];
+char menuMessageLine[24];
+
+void capturePatch(Patch &patch);
+void applyPatch(const Patch &patch);
+
+void setMenuState(MenuState state)
+{
+  menuState = state;
+  menuChangedMs = millis();
+  ++menuRevision;
 }
 
-// Returns true if the button was tapped and the screen should toggle.
-bool updateAssign(ButtonEvent button, int32_t encoderDelta, int changedControl)
+void moveMenuSelection(int32_t steps, bool wrap)
 {
-  const uint32_t now = millis();
-  switch (assignState)
+  menuSelected = wrap ? wrapIndex(menuSelected + steps, menuItemCount)
+                      : constrain(menuSelected + static_cast<int>(steps), 0, menuItemCount - 1);
+  menuChangedMs = millis();
+  ++menuRevision;
+}
+
+bool menuTimedOut()
+{
+  return millis() - menuChangedMs >= MENU_TIMEOUT_MS;
+}
+
+void showMenuMessage(const char *title, const char *line)
+{
+  strlcpy(menuMessageTitle, title, sizeof(menuMessageTitle));
+  strlcpy(menuMessageLine, line, sizeof(menuMessageLine));
+  setMenuState(MenuState::PatchMessage);
+}
+
+void showAssignList(int control)
+{
+  assignControl = control;
+  assignHoldReleased = false;
+  menuItemCount = 0;
+  for (int param = 0; param < NUM_PARAMS; ++param)
   {
-  case AssignState::Idle:
+    if (controlOwningParam(param, control) < 0)
+    {
+      if (param == controlParam[control])
+      {
+        menuSelected = menuItemCount;
+      }
+      assignParams[menuItemCount] = param;
+      menuItems[menuItemCount++] = paramDefs[param].name;
+    }
+  }
+  setMenuState(MenuState::Selecting);
+}
+
+void showPatchActions()
+{
+  static const char *const actions[] = {"Load", "Save", "Back"};
+  menuItemCount = 3;
+  for (int i = 0; i < menuItemCount; ++i)
+  {
+    menuItems[i] = actions[i];
+  }
+  menuSelected = 0;
+  setMenuState(MenuState::PatchAction);
+}
+
+void addPatchItem(const char *label, int slot)
+{
+  patchSlots[menuItemCount] = slot;
+  menuItems[menuItemCount++] = label;
+}
+
+// Load lists Init and the saved slots; Save lists every slot, marking the saved ones. Both open on
+// the current patch's slot if it's in the list.
+void showPatchSlots(PatchAction action)
+{
+  patchAction = action;
+  listSavedSlots(patchSlotSaved);
+
+  menuItemCount = 0;
+  addPatchItem("Back", PATCH_ITEM_BACK);
+  if (action == PATCH_LOAD)
+  {
+    addPatchItem("Init", PATCH_ITEM_INIT);
+  }
+  menuSelected = 1;
+
+  for (int slot = 1; slot <= NUM_PATCH_SLOTS; ++slot)
+  {
+    if (action == PATCH_LOAD && !patchSlotSaved[slot])
+    {
+      continue;
+    }
+    snprintf(patchSlotLabels[slot], sizeof(patchSlotLabels[slot]),
+             (action == PATCH_SAVE && patchSlotSaved[slot]) ? "%02d saved" : "%02d", slot);
+    if (slot == currentPatchSlot)
+    {
+      menuSelected = menuItemCount;
+    }
+    addPatchItem(patchSlotLabels[slot], slot);
+  }
+  setMenuState(MenuState::PatchSlot);
+}
+
+void showPatchConfirm(int slot)
+{
+  static char replaceLabel[12];
+  snprintf(replaceLabel, sizeof(replaceLabel), "Replace %02d", slot);
+  patchConfirmSlot = slot;
+  menuItems[0] = "Cancel";
+  menuItems[1] = replaceLabel;
+  menuItemCount = 2;
+  menuSelected = 0;
+  setMenuState(MenuState::PatchConfirm);
+}
+
+void loadPatchSlot(int slot)
+{
+  Patch patch;
+  char line[24];
+  if (slot == PATCH_ITEM_INIT)
+  {
+    patchDefaults(patch);
+    applyPatch(patch);
+    currentPatchSlot = 0;
+    showMenuMessage("Loaded", "Init");
+    return;
+  }
+
+  char name[16];
+  patchSlotName(name, sizeof(name), slot);
+  snprintf(line, sizeof(line), "Slot %02d", slot);
+  if (!loadPatch(name, patch))
+  {
+    showMenuMessage("Failed", line);
+    return;
+  }
+  applyPatch(patch);
+  currentPatchSlot = slot;
+  showMenuMessage("Loaded", line);
+}
+
+void savePatchSlot(int slot)
+{
+  Patch patch;
+  char name[16];
+  char line[24];
+  capturePatch(patch);
+  patchSlotName(name, sizeof(name), slot);
+  snprintf(line, sizeof(line), "Slot %02d", slot);
+  if (!savePatch(name, patch))
+  {
+    showMenuMessage("Failed", line);
+    return;
+  }
+  currentPatchSlot = slot;
+  showMenuMessage("Saved", line);
+}
+
+// Returns true if the button was tapped outside the menus and the screen should toggle.
+bool updateMenu(ButtonEvent button, int32_t encoderDelta, int changedControl)
+{
+  const bool tapped = (button == ButtonEvent::Released);
+  switch (menuState)
+  {
+  case MenuState::Idle:
     if (button == ButtonEvent::Pressed)
     {
-      assignState = AssignState::Holding;
-      assignChangedMs = now;
+      setMenuState(MenuState::Holding);
     }
     return false;
 
-  case AssignState::Holding:
+  case MenuState::Holding:
     if (changedControl != SCREEN_CONTROL_NONE)
     {
-      assignState = AssignState::Selecting;
-      assignControl = changedControl;
-      assignParam = controlParam[changedControl];
-      assignHoldReleased = false;
-      assignChangedMs = now;
+      showAssignList(changedControl);
     }
-    else if (button == ButtonEvent::Released)
+    else if (tapped)
     {
-      assignState = AssignState::Idle;
-      return now - assignChangedMs < ASSIGN_HOLD_MS;
+      if (millis() - menuChangedMs < MENU_HOLD_MS)
+      {
+        setMenuState(MenuState::Idle);
+        return true;
+      }
+      if (patchesReady())
+      {
+        showPatchActions();
+      }
+      else
+      {
+        showMenuMessage("No SD", "card");
+      }
     }
     return false;
 
-  case AssignState::Selecting:
+  case MenuState::Selecting:
     if (encoderDelta != 0)
     {
-      assignParam = stepParam(assignParam, encoderDelta, assignControl);
-      assignChangedMs = now;
+      moveMenuSelection(encoderDelta, true);
     }
 
-    if (button == ButtonEvent::Released && assignHoldReleased)
+    if (tapped && assignHoldReleased)
     {
-      controlParam[assignControl] = assignParam;
+      controlParam[assignControl] = assignParams[menuSelected];
       controlPickedUp[assignControl] = false;
-      assignState = AssignState::Idle;
+      setMenuState(MenuState::Idle);
     }
     else if (button != ButtonEvent::None)
     {
-      assignHoldReleased = assignHoldReleased || button == ButtonEvent::Released;
-      assignChangedMs = now;
+      assignHoldReleased = assignHoldReleased || tapped;
+      menuChangedMs = millis();
     }
-    else if (now - assignChangedMs >= ASSIGN_TIMEOUT_MS)
+    else if (menuTimedOut())
     {
       // The knob may have moved while it was being picked.
       controlPickedUp[assignControl] = false;
-      assignState = AssignState::Idle;
+      setMenuState(MenuState::Idle);
+    }
+    return false;
+
+  case MenuState::PatchAction:
+    if (encoderDelta != 0)
+    {
+      moveMenuSelection(encoderDelta, false);
+    }
+
+    if (tapped)
+    {
+      if (menuSelected == 0)
+      {
+        showPatchSlots(PATCH_LOAD);
+      }
+      else if (menuSelected == 1)
+      {
+        showPatchSlots(PATCH_SAVE);
+      }
+      else
+      {
+        setMenuState(MenuState::Idle);
+      }
+    }
+    else if (menuTimedOut())
+    {
+      setMenuState(MenuState::Idle);
+    }
+    return false;
+
+  case MenuState::PatchSlot:
+    if (encoderDelta != 0)
+    {
+      moveMenuSelection(encoderDelta, false);
+    }
+
+    if (tapped)
+    {
+      const int slot = patchSlots[menuSelected];
+      if (slot == PATCH_ITEM_BACK)
+      {
+        showPatchActions();
+      }
+      else if (patchAction == PATCH_LOAD)
+      {
+        loadPatchSlot(slot);
+      }
+      else if (patchSlotSaved[slot])
+      {
+        showPatchConfirm(slot);
+      }
+      else
+      {
+        savePatchSlot(slot);
+      }
+    }
+    else if (menuTimedOut())
+    {
+      setMenuState(MenuState::Idle);
+    }
+    return false;
+
+  case MenuState::PatchConfirm:
+    if (encoderDelta != 0)
+    {
+      moveMenuSelection(encoderDelta, false);
+    }
+
+    if (tapped)
+    {
+      if (menuSelected == 1)
+      {
+        savePatchSlot(patchConfirmSlot);
+      }
+      else
+      {
+        showPatchSlots(PATCH_SAVE);
+      }
+    }
+    else if (menuTimedOut())
+    {
+      setMenuState(MenuState::Idle);
+    }
+    return false;
+
+  case MenuState::PatchMessage:
+    if (millis() - menuChangedMs >= MENU_MESSAGE_MS)
+    {
+      setMenuState(MenuState::Idle);
     }
     return false;
   }
@@ -417,31 +686,199 @@ bool updateAssign(ButtonEvent button, int32_t encoderDelta, int changedControl)
 // only the picked knob is held back.
 bool controlDrivesParam(int control)
 {
-  switch (assignState)
+  switch (menuState)
   {
-  case AssignState::Holding:
+  case MenuState::Holding:
     return false;
-  case AssignState::Selecting:
+  case MenuState::Selecting:
     return control != assignControl;
   default:
     return true;
   }
 }
 
-AssignReadout assignReadout()
+MenuReadout menuReadout()
 {
-  AssignReadout readout = {false, SCREEN_CONTROL_NONE, 0};
-  if (assignState == AssignState::Holding)
+  MenuReadout readout = {};
+  readout.revision = menuRevision;
+  switch (menuState)
   {
-    readout.active = millis() - assignChangedMs >= ASSIGN_HOLD_MS;
-  }
-  else if (assignState == AssignState::Selecting)
-  {
+  case MenuState::Idle:
+    break;
+  case MenuState::Holding:
+    readout.active = millis() - menuChangedMs >= MENU_HOLD_MS;
+    readout.title = "Menu";
+    readout.line1 = "move a knob: assign";
+    readout.line2 = "let go: patches";
+    break;
+  case MenuState::PatchMessage:
     readout.active = true;
-    readout.control = assignControl;
-    readout.param = assignParam;
+    readout.title = menuMessageTitle;
+    readout.line1 = menuMessageLine;
+    break;
+  default:
+    readout.active = true;
+    readout.items = menuItems;
+    readout.itemCount = menuItemCount;
+    readout.selected = menuSelected;
+    break;
   }
   return readout;
+}
+
+int shapeFromName(const char *name, size_t length)
+{
+  for (int i = 0; i < NUM_WAVE_SHAPES; ++i)
+  {
+    if (strlen(waveShapes[i].name) == length && strncmp(waveShapes[i].name, name, length) == 0)
+    {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// "Saw+Tri" -> combo index, or the default combo if the text doesn't match one.
+int waveComboFromText(const char *text)
+{
+  const char *plus = strchr(text, '+');
+  if (plus == nullptr)
+  {
+    return 0;
+  }
+  const int primary = shapeFromName(text, plus - text);
+  const int detune = shapeFromName(plus + 1, strlen(plus + 1));
+  for (int i = 0; i < NUM_WAVE_COMBOS; ++i)
+  {
+    if (waveCombos[i].primary == primary && waveCombos[i].detune == detune)
+    {
+      return i;
+    }
+  }
+  return 0;
+}
+
+void capturePatch(Patch &patch)
+{
+  memcpy(patch.paramValues, paramValues, sizeof(patch.paramValues));
+  memcpy(patch.controlParam, controlParam, sizeof(patch.controlParam));
+  const WaveCombo &combo = waveCombos[waveComboIndex];
+  snprintf(patch.wave, sizeof(patch.wave), "%s+%s", waveShapes[combo.primary].name, waveShapes[combo.detune].name);
+}
+
+// The knobs stay where they are physically, so each one has to pick up its new value.
+void applyPatch(const Patch &patch)
+{
+  for (int i = 0; i < NUM_PARAMS; ++i)
+  {
+    if (paramDefs[i].inPatches)
+    {
+      paramValues[i] = patch.paramValues[i];
+    }
+  }
+  memcpy(controlParam, patch.controlParam, sizeof(controlParam));
+  waveComboIndex = waveComboFromText(patch.wave);
+  applyWaveCombo(waveComboIndex);
+
+  menuState = MenuState::Idle;
+  ++menuRevision;
+  for (int i = 0; i < NUM_CONTROLS; ++i)
+  {
+    controlPickedUp[i] = false;
+  }
+}
+
+// "3" -> "03", "last" -> LAST_USED_PATCH. Returns false for anything else.
+bool patchNameFromArg(const char *arg, char *name, size_t len)
+{
+  if (strcmp(arg, "last") == 0)
+  {
+    strlcpy(name, LAST_USED_PATCH, len);
+    return true;
+  }
+  const int slot = atoi(arg);
+  if (slot < 1 || slot > NUM_PATCH_SLOTS)
+  {
+    return false;
+  }
+  patchSlotName(name, len, slot);
+  return true;
+}
+
+void runSerialCommand(char *line)
+{
+  char *arg = strchr(line, ' ');
+  if (arg)
+  {
+    *arg++ = '\0';
+  }
+
+  if (strcmp(line, "ls") == 0)
+  {
+    listPatches(Serial);
+    return;
+  }
+
+  char name[16];
+  if (arg == nullptr || !patchNameFromArg(arg, name, sizeof(name)))
+  {
+    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls");
+    return;
+  }
+
+  Patch patch;
+  if (strcmp(line, "save") == 0)
+  {
+    capturePatch(patch);
+    Serial.println(savePatch(name, patch) ? "Saved" : "Save failed");
+  }
+  else if (strcmp(line, "load") == 0)
+  {
+    if (loadPatch(name, patch))
+    {
+      applyPatch(patch);
+      Serial.println("Loaded");
+    }
+    else
+    {
+      Serial.println("Load failed");
+    }
+  }
+  else if (strcmp(line, "dump") == 0)
+  {
+    if (!dumpPatch(name, Serial))
+    {
+      Serial.println("Dump failed");
+    }
+  }
+  else
+  {
+    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls");
+  }
+}
+
+// Serial commands for testing patches before there's a menu for them.
+void pollSerialCommands()
+{
+  static char line[32];
+  static size_t length = 0;
+  while (Serial.available() > 0)
+  {
+    const char c = Serial.read();
+    if (c == '\n' || c == '\r')
+    {
+      if (length > 0)
+      {
+        line[length] = '\0';
+        runSerialCommand(line);
+        length = 0;
+      }
+    }
+    else if (length < sizeof(line) - 1)
+    {
+      line[length++] = c;
+    }
+  }
 }
 
 // Freeverb's comb filters ring louder as room size (feedback) goes up, and with several notes
@@ -502,6 +939,7 @@ void setup()
 
   buildWaveCombos();
   paramsBegin();
+  patchesBegin();
 
   if (encoder.begin(ENCODER_ADDR))
   {
@@ -578,6 +1016,8 @@ void setup()
 
 void loop()
 {
+  pollSerialCommands();
+
   float controls[NUM_CONTROLS];
   for (int i = 0; i < NUM_CONTROLS; ++i)
   {
@@ -588,11 +1028,11 @@ void loop()
   const ButtonEvent button = pollEncoderButton();
   const int32_t encoderDelta = pollEncoder();
   const int changedControl = updateChangedControls(controls);
-  const bool toggleScreen = updateAssign(button, encoderDelta, changedControl);
+  const bool toggleScreen = updateMenu(button, encoderDelta, changedControl);
 
   // Outside assign mode the encoder cycles the wave combo.
   bool waveChanged = false;
-  if (assignState == AssignState::Idle && encoderDelta != 0)
+  if (menuState == MenuState::Idle && encoderDelta != 0)
   {
     waveComboIndex = wrapIndex(waveComboIndex + encoderDelta, NUM_WAVE_COMBOS);
     applyWaveCombo(waveComboIndex);
@@ -667,7 +1107,7 @@ void loop()
   const WaveReadout wave = {waveShapes[combo.primary].name, waveShapes[combo.primary].type,
                             waveShapes[combo.detune].name, waveShapes[combo.detune].type};
   const int hint = pickupHint(changedControl, changedControl >= 0 ? controls[changedControl] : 0.0f);
-  screenUpdate(toggleScreen, waveChanged ? SCREEN_CONTROL_WAVE : changedControl, hint, wave, assignReadout());
+  screenUpdate(toggleScreen, waveChanged ? SCREEN_CONTROL_WAVE : changedControl, hint, wave, menuReadout());
 
   for (int i = 0; i < NUM_VOICES; ++i)
   {

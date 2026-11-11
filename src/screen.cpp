@@ -126,49 +126,43 @@ void renderOverlay(int control, int pickupHint)
   display.display();
 }
 
-constexpr int ASSIGN_ROW_HEIGHT = 21;
-constexpr int ASSIGN_VISIBLE_ROWS = 3;
+constexpr int MENU_ROW_HEIGHT = 21;
+constexpr int MENU_VISIBLE_ROWS = 3;
 
-// A scrolling list of the params this knob can take, with the selected row inverted.
-// Params other knobs drive are left out.
-void renderAssign(const AssignReadout &assign)
+// A scrolling list with the selected row inverted, or a message.
+void renderMenu(const MenuReadout &menu)
 {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
 
-  if (assign.control == SCREEN_CONTROL_NONE)
+  if (menu.items == nullptr)
   {
-    printCentered("Assign", 12, 2);
-    printCentered("move a knob", 40, 1);
+    if (menu.title)
+    {
+      printCentered(menu.title, 12, 2);
+    }
+    if (menu.line1)
+    {
+      printCentered(menu.line1, 36, 1);
+    }
+    if (menu.line2)
+    {
+      printCentered(menu.line2, 48, 1);
+    }
     display.display();
     return;
   }
 
-  int available[NUM_PARAMS];
-  int count = 0;
-  int selected = 0;
-  for (int param = 0; param < NUM_PARAMS; ++param)
-  {
-    if (controlOwningParam(param, assign.control) < 0)
-    {
-      if (param == assign.param)
-      {
-        selected = count;
-      }
-      available[count++] = param;
-    }
-  }
-
   // Keep the selection in the middle row where the list allows it.
-  const int first = constrain(selected - ASSIGN_VISIBLE_ROWS / 2, 0, max(count - ASSIGN_VISIBLE_ROWS, 0));
+  const int first = constrain(menu.selected - MENU_VISIBLE_ROWS / 2, 0, max(menu.itemCount - MENU_VISIBLE_ROWS, 0));
   display.setTextSize(2);
-  for (int row = 0; row < ASSIGN_VISIBLE_ROWS && first + row < count; ++row)
+  for (int row = 0; row < MENU_VISIBLE_ROWS && first + row < menu.itemCount; ++row)
   {
-    const int y = row * ASSIGN_ROW_HEIGHT + 3;
+    const int y = row * MENU_ROW_HEIGHT + 3;
 
-    if (first + row == selected)
+    if (first + row == menu.selected)
     {
-      display.fillRect(0, y - 2, SCREEN_WIDTH, ASSIGN_ROW_HEIGHT - 1, SSD1306_WHITE);
+      display.fillRect(0, y - 2, SCREEN_WIDTH, MENU_ROW_HEIGHT - 1, SSD1306_WHITE);
       display.setTextColor(SSD1306_BLACK);
     }
     else
@@ -177,7 +171,7 @@ void renderAssign(const AssignReadout &assign)
     }
 
     display.setCursor(4, y);
-    display.print(paramDefs[available[first + row]].name);
+    display.print(menu.items[first + row]);
   }
 
   display.setTextColor(SSD1306_WHITE);
@@ -336,7 +330,7 @@ bool screenBegin()
 }
 
 void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const WaveReadout &wave,
-                  const AssignReadout &assign)
+                  const MenuReadout &menu)
 {
   if (!screenReady)
   {
@@ -353,23 +347,23 @@ void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const Wav
     drainScopeQueue();
   }
 
-  // Redraw the assign screen only when it changes; a full frame takes a while over I2C.
-  static bool wasAssigning = false;
-  static AssignReadout lastAssign = {};
-  if (assign.active)
+  // Redraw the menu only when it changes; a full frame takes a while over I2C.
+  static bool wasInMenu = false;
+  static uint32_t lastMenuRevision = 0;
+  if (menu.active)
   {
-    if (!wasAssigning || assign.control != lastAssign.control || assign.param != lastAssign.param)
+    if (!wasInMenu || menu.revision != lastMenuRevision)
     {
-      renderAssign(assign);
+      renderMenu(menu);
     }
-    wasAssigning = true;
-    lastAssign = assign;
+    wasInMenu = true;
+    lastMenuRevision = menu.revision;
     overlayControl = SCREEN_CONTROL_NONE;
     return;
   }
 
-  const bool redraw = toggleMode || wasAssigning;
-  wasAssigning = false;
+  const bool redraw = toggleMode || wasInMenu;
+  wasInMenu = false;
 
   if (screenMode == ScreenMode::Controls)
   {

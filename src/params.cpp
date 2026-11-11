@@ -7,9 +7,11 @@ float paramValues[NUM_PARAMS] = {};
 const char *const controlNames[NUM_CONTROLS] = {
     "S1", "S2", "S3", "S4", "Pot1", "Pot2", "Pot3", "Pot4"};
 
-int controlParam[NUM_CONTROLS] = {
+const int defaultControlParam[NUM_CONTROLS] = {
     PARAM_ATTACK, PARAM_DECAY, PARAM_RELEASE, PARAM_OCTAVE,
     PARAM_CUTOFF, PARAM_RESONANCE, PARAM_REVERB, PARAM_LFO_RATE};
+
+int controlParam[NUM_CONTROLS] = {};
 
 int controlOwningParam(int param, int exceptControl)
 {
@@ -203,19 +205,19 @@ void formatOsc2Tune(char *buf, size_t len, float value)
 
 // Defaults match the startup values the synth used before params existed.
 const ParamDef paramDefs[NUM_PARAMS] = {
-    {"Attack", "Atk", 0.004f, formatAttack},       // 5ms
-    {"Decay", "Dec", 0.07f, formatDecay},          // 80ms
-    {"Sustain", "Sus", 0.667f, formatSustain},     // 0.65
-    {"Release", "Rel", 0.038f, formatRelease},     // 200ms
-    {"Octave", "Oct", 0.5f, formatOctave},         // no shift
-    {"Cutoff", "Cut", 0.204f, formatCutoff},       // 1200Hz
-    {"Resonance", "Res", 0.075f, formatResonance}, // 1.1
-    {"Reverb", "Rvb", 0.0f, formatReverb},         // off
-    {"LFO Rate", "LFO", 0.0f, formatLfoRate},      // off
-    {"Detune", "Det", 0.03f, formatDetune},   // 3 cents, a slow beat
-    {"Osc Mix", "Mix", 0.4f, formatOscMix},   // 60/40, the balance before this was a param
-    {"Osc 2 Tune", "Tun", 0.5f, formatOsc2Tune}, // unison
-    {"Volume", "Vol", 0.792f, formatVolume},  // -10dB
+    {"Attack", "Atk", "attack", 0.004f, formatAttack},           // 5ms
+    {"Decay", "Dec", "decay", 0.07f, formatDecay},               // 80ms
+    {"Sustain", "Sus", "sustain", 0.667f, formatSustain},        // 0.65
+    {"Release", "Rel", "release", 0.038f, formatRelease},        // 200ms
+    {"Octave", "Oct", "octave", 0.5f, formatOctave},             // no shift
+    {"Cutoff", "Cut", "cutoff", 0.204f, formatCutoff},           // 1200Hz
+    {"Resonance", "Res", "resonance", 0.075f, formatResonance},  // 1.1
+    {"Reverb", "Rvb", "reverb", 0.0f, formatReverb},             // off
+    {"LFO Rate", "LFO", "lfo_rate", 0.0f, formatLfoRate},        // off
+    {"Detune", "Det", "detune", 0.03f, formatDetune},            // 3 cents, a slow beat
+    {"Osc Mix", "Mix", "osc_mix", 0.4f, formatOscMix},           // 60/40, the balance before this was a param
+    {"Osc 2 Tune", "Tun", "osc2_tune", 0.5f, formatOsc2Tune},    // unison
+    {"Volume", "Vol", "volume", 0.792f, formatVolume, false},    // -10dB
 };
 
 void paramsBegin()
@@ -223,5 +225,9 @@ void paramsBegin()
   for (int i = 0; i < NUM_PARAMS; ++i)
   {
     paramValues[i] = paramDefs[i].defaultValue;
+  }
+  for (int i = 0; i < NUM_CONTROLS; ++i)
+  {
+    controlParam[i] = defaultControlParam[i];
   }
 }

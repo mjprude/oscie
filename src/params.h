@@ -26,8 +26,10 @@ struct ParamDef
 {
   const char *name;   // full name, for the overlay
   const char *label;  // three letters, for the controls list
+  const char *key;    // saved in patches; never change it once patches use it
   float defaultValue; // normalized 0-1
   void (*format)(char *buf, size_t len, float value);
+  bool inPatches = true; // false for settings that belong to the instrument, not the sound
 };
 
 // Indexed by Param.
@@ -41,11 +43,12 @@ extern const char *const controlNames[NUM_CONTROLS];
 
 // Which param each control drives. No two controls share a param.
 extern int controlParam[NUM_CONTROLS];
+extern const int defaultControlParam[NUM_CONTROLS];
 
 // The control other than exceptControl that drives param, or -1 if none does.
 int controlOwningParam(int param, int exceptControl);
 
-// Sets every param to its default.
+// Sets every param to its default, and the controls to the default layout.
 void paramsBegin();
 
 float attackMsFromParam(float value);

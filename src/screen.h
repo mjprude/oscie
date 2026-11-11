@@ -11,12 +11,21 @@ struct WaveReadout
   short detuneType;
 };
 
-// What the assign screen shows, while a knob's param is being chosen.
-struct AssignReadout
+// A menu that takes over the screen: a list with one item selected, or a message.
+struct MenuReadout
 {
   bool active;
-  int control; // SCREEN_CONTROL_NONE while waiting for a knob to move
-  int param;   // the param being previewed
+  uint32_t revision; // changes whenever the content does
+
+  // List, when items is set.
+  const char *const *items;
+  int itemCount;
+  int selected;
+
+  // Message otherwise: a big title and up to two small lines.
+  const char *title;
+  const char *line1;
+  const char *line2;
 };
 
 // Values for screenUpdate's changedControl: 0-7 are the controls (S1-S4, P1-P4).
@@ -28,6 +37,6 @@ bool screenBegin();
 
 // Call every loop. toggleMode switches between the face (scope) and the controls list.
 // pickupHint is which way changedControl has to move to reach its param's value: 1 up, -1 down,
-// 0 if it's already driving the param. While assign.active, the assign screen takes over in either mode.
+// 0 if it's already driving the param. While menu.active, the menu takes over in either mode.
 void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const WaveReadout &wave,
-                  const AssignReadout &assign);
+                  const MenuReadout &menu);
