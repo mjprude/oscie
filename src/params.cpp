@@ -72,9 +72,14 @@ float reverbMixFromParam(float value)
   return (value <= 0.01f) ? 0.0f : value;
 }
 
+// The LFO rate sweeps exponentially from LFO_MIN_HZ to LFO_MAX_HZ, so equal turns of the knob
+// multiply the rate by the same amount. paramFromLfoHz() inverts this from the same constants.
+constexpr float LFO_MIN_HZ = 0.05f;
+constexpr float LFO_MAX_HZ = 80.0f;
+
 float lfoHzFromParam(float value)
 {
-  return (value <= 0.01f) ? 0.0f : 0.10f + (value * 4.0f);
+  return (value <= 0.01f) ? 0.0f : LFO_MIN_HZ * powf(LFO_MAX_HZ / LFO_MIN_HZ, value);
 }
 
 float lfoOctavesFromParam(float value)
@@ -317,7 +322,7 @@ float paramFromDetuneCents(float cents)
 
 float paramFromLfoHz(float hz)
 {
-  return (hz <= 0.0f) ? 0.0f : max((hz - 0.10f) / 4.0f, JUST_ABOVE_OFF);
+  return (hz <= 0.0f) ? 0.0f : max(logf(hz / LFO_MIN_HZ) / logf(LFO_MAX_HZ / LFO_MIN_HZ), JUST_ABOVE_OFF);
 }
 
 float paramFromLfoOctaves(float octaves)
