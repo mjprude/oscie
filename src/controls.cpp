@@ -86,8 +86,15 @@ ButtonEvent pollEncoderButton()
 struct ControlChangeState
 {
   float lastValue;
+  uint32_t lastMoveMs;
   bool initialized;
 };
+
+// A knob at rest has to move further to count than one that's moving, so a noisy one sitting still
+// doesn't keep popping up its readout (or closing menus). It's moving until it's been still this long.
+constexpr float CONTROL_WAKE_DELTA = 0.03f;
+constexpr float CONTROL_MOVE_DELTA = 0.01f;
+constexpr uint32_t CONTROL_SETTLE_MS = 1000;
 
 // Order: S1-S4, P1-P4.
 ControlChangeState controlStates[NUM_CONTROLS] = {};
@@ -100,17 +107,20 @@ int updateChangedControls(const float controls[NUM_CONTROLS])
   float largestDelta = 0.0f;
   for (int i = 0; i < NUM_CONTROLS; ++i)
   {
-    if (!controlStates[i].initialized)
+    ControlChangeState &state = controlStates[i];
+    if (!state.initialized)
     {
-      controlStates[i].lastValue = controls[i];
-      controlStates[i].initialized = true;
+      state.lastValue = controls[i];
+      state.initialized = true;
       continue;
     }
 
-    const float delta = fabsf(controls[i] - controlStates[i].lastValue);
-    if (delta > 0.01f)
+    const bool moving = state.lastMoveMs != 0 && millis() - state.lastMoveMs < CONTROL_SETTLE_MS;
+    const float delta = fabsf(controls[i] - state.lastValue);
+    if (delta > (moving ? CONTROL_MOVE_DELTA : CONTROL_WAKE_DELTA))
     {
-      controlStates[i].lastValue = controls[i];
+      state.lastValue = controls[i];
+      state.lastMoveMs = millis();
       if (changedIndex == SCREEN_CONTROL_NONE || delta > largestDelta)
       {
         changedIndex = i;
