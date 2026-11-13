@@ -55,6 +55,10 @@ struct ParamDef
 {
   const char *name;   // shown under the section name, so "Attack" can appear in two sections
   const char *label;  // three letters, for the controls list
+  // For the layout. On a slider, ten characters at most, section first ("FILT-SUS"); on a pot,
+  // two lines of seven at most, section then param ("FILTER\nDECAY").
+  const char *sliderName;
+  const char *potName;
   const char *key;    // saved in patches; never change it once patches use it
   ParamSection section;
   float defaultValue; // normalized 0-1

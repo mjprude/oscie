@@ -42,7 +42,8 @@ bool screenBegin();
 // timer and keeps whichever screen was chosen.
 void screenShowControlsFor(uint32_t ms);
 
-// Call every loop. toggleMode switches between the face (scope) and the controls list.
+// Call every loop. toggleMode steps from the face (scope) to the layout (each knob's param, placed
+// like the panel), to the controls list, and back to the face.
 // pickupHint is which way changedControl has to move to reach its param's value: 1 up, -1 down,
 // 0 if it's already driving the param. While menu.active, the menu takes over in either mode.
 void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const WaveReadout &wave,

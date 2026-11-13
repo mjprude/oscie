@@ -20,8 +20,9 @@ bool screenReady = false;
 
 enum class ScreenMode
 {
-  Controls,
   Scope,
+  Layout,
+  Controls,
 };
 
 ScreenMode screenMode = ScreenMode::Scope;
@@ -125,6 +126,67 @@ void renderOverlay(int control, int pickupHint)
     drawArrow(14, 45, pickupHint);
     drawArrow(SCREEN_WIDTH - 14, 45, pickupHint);
   }
+  display.display();
+}
+
+// The layout: the sliders down the left, each param's name running up its slider, and the pots in
+// their square on the right, two lines apiece, each centered in its quarter of a cross. A gap
+// between the sliders and the pots sets the two sides apart.
+constexpr int LAYOUT_SLIDER_PITCH = 9; // a line of text on its side, and a gap
+constexpr int LAYOUT_POTS_LEFT = 3 * LAYOUT_SLIDER_PITCH + 11;
+constexpr int LAYOUT_POTS_CENTER_X = LAYOUT_POTS_LEFT + (SCREEN_WIDTH - LAYOUT_POTS_LEFT) / 2;
+constexpr int LAYOUT_ROW_HEIGHT = 31; // each row of pots, either side of a rule
+constexpr int LAYOUT_LINE_HEIGHT = 10;
+
+// In the small font, without the gap after the last character.
+int textWidth(int length)
+{
+  return length * 6 - 1;
+}
+
+// The pot's name, split at its newline, centered in its quarter.
+void drawLayoutPot(int pot)
+{
+  const char *name = paramDefs[controlParam[4 + pot]].potName;
+  const int left = (pot % 2) ? LAYOUT_POTS_CENTER_X + 1 : LAYOUT_POTS_LEFT;
+  const int width = (pot % 2) ? SCREEN_WIDTH - left : LAYOUT_POTS_CENTER_X - left;
+  const int top = (pot / 2) * (LAYOUT_ROW_HEIGHT + 2) + (LAYOUT_ROW_HEIGHT - LAYOUT_LINE_HEIGHT - 7) / 2;
+  for (int line = 0; line < 2 && *name; ++line)
+  {
+    const char *end = strchr(name, '\n');
+    const int length = end ? end - name : static_cast<int>(strlen(name));
+    display.setCursor(left + (width - textWidth(length) + 1) / 2, top + line * LAYOUT_LINE_HEIGHT);
+    display.write(reinterpret_cast<const uint8_t *>(name), length);
+    name += end ? length + 1 : length;
+  }
+}
+
+void renderLayout()
+{
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  display.setTextSize(1);
+  // The longest names on the right end near the screen's edge, which could wrap their last letter.
+  display.setTextWrap(false);
+
+  // Turned a quarter, so text runs up the screen, centered top to bottom.
+  display.setRotation(3);
+  for (int slider = 0; slider < 4; ++slider)
+  {
+    const char *name = paramDefs[controlParam[slider]].sliderName;
+    display.setCursor((SCREEN_HEIGHT - textWidth(strlen(name))) / 2, slider * LAYOUT_SLIDER_PITCH);
+    display.print(name);
+  }
+  display.setRotation(0);
+
+  display.drawFastVLine(LAYOUT_POTS_CENTER_X, 0, SCREEN_HEIGHT, SSD1306_WHITE);
+  display.drawFastHLine(LAYOUT_POTS_LEFT, LAYOUT_ROW_HEIGHT + 1, SCREEN_WIDTH - LAYOUT_POTS_LEFT, SSD1306_WHITE);
+  for (int pot = 0; pot < 4; ++pot)
+  {
+    drawLayoutPot(pot);
+  }
+
+  display.setTextWrap(true);
   display.display();
 }
 
@@ -331,30 +393,43 @@ bool controlsTimed = false;
 uint32_t controlsUntilMs = 0;
 bool forceRedraw = false;
 
-void toggleScreenMode()
+void setScreenMode(ScreenMode mode)
 {
   controlsTimed = false;
   overlayControl = SCREEN_CONTROL_NONE;
-  if (screenMode == ScreenMode::Controls)
+  if (mode == ScreenMode::Scope && screenMode != ScreenMode::Scope)
   {
-    screenMode = ScreenMode::Scope;
     memset(scopeSamples, 0, sizeof(scopeSamples));
     scopeQueue.begin();
   }
-  else
+  else if (mode != ScreenMode::Scope && screenMode == ScreenMode::Scope)
   {
-    screenMode = ScreenMode::Controls;
     scopeQueue.end();
     scopeQueue.clear();
+  }
+  screenMode = mode;
+}
+
+// The face, then the layout, then the controls list, then back to the face.
+void cycleScreenMode()
+{
+  switch (screenMode)
+  {
+  case ScreenMode::Scope:
+    setScreenMode(ScreenMode::Layout);
+    break;
+  case ScreenMode::Layout:
+    setScreenMode(ScreenMode::Controls);
+    break;
+  case ScreenMode::Controls:
+    setScreenMode(ScreenMode::Scope);
+    break;
   }
 }
 
 void screenShowControlsFor(uint32_t ms)
 {
-  if (screenMode != ScreenMode::Controls)
-  {
-    toggleScreenMode();
-  }
+  setScreenMode(ScreenMode::Controls);
   controlsTimed = true;
   controlsUntilMs = millis() + ms;
   forceRedraw = true;
@@ -527,11 +602,11 @@ void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const Wav
 
   if (toggleMode)
   {
-    toggleScreenMode();
+    cycleScreenMode();
   }
   else if (controlsTimed && static_cast<int32_t>(millis() - controlsUntilMs) >= 0)
   {
-    toggleScreenMode();
+    setScreenMode(ScreenMode::Scope);
     forceRedraw = true;
   }
 
@@ -555,7 +630,7 @@ void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const Wav
     return;
   }
 
-  const bool redraw = toggleMode || wasInMenu || forceRedraw;
+  bool redraw = toggleMode || wasInMenu || forceRedraw;
   wasInMenu = false;
   forceRedraw = false;
 
@@ -568,7 +643,8 @@ void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const Wav
     return;
   }
 
-  // Wave changes show up in the eyes, so only the pots and sliders take over the screen.
+  // On the face or the layout, a moving pot or slider takes over the screen with its value. Wave
+  // changes show up in the eyes, so they don't.
   if (changedControl != SCREEN_CONTROL_NONE && changedControl != SCREEN_CONTROL_WAVE)
   {
     overlayControl = changedControl;
@@ -578,6 +654,17 @@ void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const Wav
   else if (overlayControl != SCREEN_CONTROL_NONE && millis() - overlayChangedMs >= OVERLAY_HOLD_MS)
   {
     overlayControl = SCREEN_CONTROL_NONE;
+    redraw = true;
+  }
+
+  // The layout only changes when a knob is assigned, through the menu, which redraws it after.
+  if (screenMode == ScreenMode::Layout)
+  {
+    if (overlayControl == SCREEN_CONTROL_NONE && redraw)
+    {
+      renderLayout();
+    }
+    return;
   }
 
   if (overlayControl == SCREEN_CONTROL_NONE && (redraw || millis() - lastScopeFrameMs >= SCOPE_FRAME_MS))
