@@ -71,7 +71,7 @@ void runSerialCommand(char *line)
     {
       closeMenu();
       applyPatch(patch);
-      screenShowControlsFor(PATCH_CONTROLS_MS);
+      screenShowLayoutFor(PATCH_LAYOUT_MS);
       Serial.println("Loaded");
     }
     else

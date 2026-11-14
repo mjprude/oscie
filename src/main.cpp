@@ -71,7 +71,7 @@ void setup()
 
   if (screenBegin())
   {
-    screenShowControlsFor(PATCH_CONTROLS_MS);
+    screenShowLayoutFor(PATCH_LAYOUT_MS);
   }
 }
 

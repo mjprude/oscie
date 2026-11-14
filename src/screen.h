@@ -46,9 +46,9 @@ constexpr int SCREEN_CONTROL_WAVE = 8;
 // Initializes the OLED and starts the scope. Returns false if the OLED didn't respond.
 bool screenBegin();
 
-// Switches to the controls list for ms, then back to the face. Toggling the screen cancels the
-// timer and keeps whichever screen was chosen.
-void screenShowControlsFor(uint32_t ms);
+// Switches to the layout for ms, then back to the face. A tap before then goes straight to the
+// face.
+void screenShowLayoutFor(uint32_t ms);
 
 // Call every loop. toggleMode steps from the face (scope) to the layout (each knob's param, placed
 // like the panel), to the controls list, and back to the face.

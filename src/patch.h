@@ -44,8 +44,8 @@ void listPatches(Print &out);
 
 void patchSlotName(char *buf, size_t len, int slot);
 
-// How long the controls list shows after a patch loads.
-constexpr uint32_t PATCH_CONTROLS_MS = 5000;
+// How long the layout shows after a patch loads, and at startup.
+constexpr uint32_t PATCH_LAYOUT_MS = 5000;
 
 // The current sound (params, knob layout, wave pair, LFO targets) as a patch, and back. Applying
 // one leaves every knob needing pickup, since the knobs stay where they physically are.

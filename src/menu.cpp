@@ -204,7 +204,7 @@ void loadPatchSlot(int slot)
   applyPatch(patch);
   currentPatchSlot = slot;
   showMessage("Loaded", line);
-  screenShowControlsFor(MENU_MESSAGE_MS + PATCH_CONTROLS_MS);
+  screenShowLayoutFor(MENU_MESSAGE_MS + PATCH_LAYOUT_MS);
 }
 
 void savePatchSlot(int slot)

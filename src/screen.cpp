@@ -455,14 +455,14 @@ void renderFace(const WaveReadout &wave)
   display.display();
 }
 
-// While set, the controls list is temporary and returns to the face at controlsUntilMs.
-bool controlsTimed = false;
-uint32_t controlsUntilMs = 0;
+// While set, the screen is temporary and returns to the face at timedUntilMs.
+bool screenTimed = false;
+uint32_t timedUntilMs = 0;
 bool forceRedraw = false;
 
 void setScreenMode(ScreenMode mode)
 {
-  controlsTimed = false;
+  screenTimed = false;
   overlayControl = SCREEN_CONTROL_NONE;
   if (mode == ScreenMode::Scope && screenMode != ScreenMode::Scope)
   {
@@ -494,11 +494,11 @@ void cycleScreenMode()
   }
 }
 
-void screenShowControlsFor(uint32_t ms)
+void screenShowLayoutFor(uint32_t ms)
 {
-  setScreenMode(ScreenMode::Controls);
-  controlsTimed = true;
-  controlsUntilMs = millis() + ms;
+  setScreenMode(ScreenMode::Layout);
+  screenTimed = true;
+  timedUntilMs = millis() + ms;
   forceRedraw = true;
 }
 
@@ -669,9 +669,17 @@ void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const Wav
 
   if (toggleMode)
   {
-    cycleScreenMode();
+    // A tap on the timed layout skips ahead to the face, rather than on to the controls list.
+    if (screenTimed)
+    {
+      setScreenMode(ScreenMode::Scope);
+    }
+    else
+    {
+      cycleScreenMode();
+    }
   }
-  else if (controlsTimed && static_cast<int32_t>(millis() - controlsUntilMs) >= 0)
+  else if (screenTimed && static_cast<int32_t>(millis() - timedUntilMs) >= 0)
   {
     setScreenMode(ScreenMode::Scope);
     forceRedraw = true;
