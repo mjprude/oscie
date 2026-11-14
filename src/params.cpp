@@ -2,7 +2,6 @@
 
 #include "defaults.h"
 
-
 float paramValues[NUM_PARAMS] = {};
 
 const char *const controlNames[NUM_CONTROLS] = {
@@ -423,11 +422,11 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Release", "Rel", "AMP-REL", "AMP\nRELEASE", "release", SECTION_ENVELOPE, paramFromReleaseMs(DEFAULT_AMP_RELEASE_MS),
      releaseMsFromParam, paramFromReleaseMs, formatRelease},
 
-    {"Cutoff", "Cut", "FILT-CUT", "FILTER\nCUTOFF", "cutoff", SECTION_FILTER, paramFromCutoffHz(DEFAULT_CUTOFF_HZ),
+    {"Cutoff", "Cut", "CUTOFF", "FILTER\nCUTOFF", "cutoff", SECTION_FILTER, paramFromCutoffHz(DEFAULT_CUTOFF_HZ),
      cutoffHzFromParam, paramFromCutoffHz, formatCutoff},
-    {"Resonance", "Res", "FILT-RES", "FILTER\nRESO", "resonance", SECTION_FILTER, paramFromResonance(DEFAULT_RESONANCE),
+    {"Resonance", "Res", "RESO", "FILTER\nRESO", "resonance", SECTION_FILTER, paramFromResonance(DEFAULT_RESONANCE),
      resonanceFromParam, paramFromResonance, formatResonance},
-    {"Env Amount", "FEn", "FILT-ENV", "FILTER\nENV AMT", "filter_env_amount", SECTION_FILTER, paramFromFilterEnvOctaves(DEFAULT_FILTER_ENV_OCTAVES),
+    {"Env Amt", "FEn", "FILT-ENV", "FILTER\nENV AMT", "filter_env_amount", SECTION_FILTER, paramFromFilterEnvOctaves(DEFAULT_FILTER_ENV_OCTAVES),
      filterEnvOctavesFromParam, paramFromFilterEnvOctaves, formatFilterEnvAmount},
     {"Attack", "FAt", "FILT-ATK", "FILTER\nATTACK", "filter_attack", SECTION_FILTER, paramFromAttackMs(DEFAULT_FILTER_ATTACK_MS),
      attackMsFromParam, paramFromAttackMs, formatAttack},
@@ -438,25 +437,25 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Release", "FRe", "FILT-REL", "FILTER\nRELEASE", "filter_release", SECTION_FILTER, paramFromReleaseMs(DEFAULT_FILTER_RELEASE_MS),
      releaseMsFromParam, paramFromReleaseMs, formatRelease},
 
-    {"Octave", "Oct", "OSC-OCTAVE", "OSC\nOCTAVE", "octave", SECTION_OSCILLATORS, paramFromOctaveShift(DEFAULT_OCTAVE),
+    {"Octave", "Oct", "OCTAVE", "OSC\nOCTAVE", "octave", SECTION_OSCILLATORS, paramFromOctaveShift(DEFAULT_OCTAVE),
      octaveShiftFromParam, paramFromOctaveShift, formatOctave},
     {"Osc Mix", "Mix", "OSC-MIX", "OSC\nMIX", "osc_mix", SECTION_OSCILLATORS, paramFromOsc2Level(DEFAULT_OSC2_LEVEL),
      osc2LevelFromParam, paramFromOsc2Level, formatOscMix},
     {"Osc 2 Tune", "Tun", "OSC2-TUNE", "OSC 2\nTUNE", "osc2_tune", SECTION_OSCILLATORS, paramFromOsc2Semitones(DEFAULT_OSC2_SEMITONES),
      osc2SemitonesFloatFromParam, paramFromOsc2Semitones, formatOsc2Tune},
-    {"Detune", "Det", "OSC-DETUNE", "OSC\nDETUNE", "detune", SECTION_OSCILLATORS, paramFromDetuneCents(DEFAULT_DETUNE_CENTS),
+    {"Detune", "Det", "DETUNE", "OSC\nDETUNE", "detune", SECTION_OSCILLATORS, paramFromDetuneCents(DEFAULT_DETUNE_CENTS),
      detuneCentsFromParam, paramFromDetuneCents, formatDetune},
 
     // LFO 1 keeps the keys from when there was only one LFO. Amount's is a new key since it changed
     // from octaves to percent.
     {"Rate", "L1R", "LFO1-RATE", "LFO 1\nRATE", "lfo_rate", SECTION_LFO1, paramFromLfoHz(DEFAULT_LFO1_RATE_HZ),
      lfoHzFromParam, paramFromLfoHz, formatLfoRate},
-    {"Amount", "L1A", "LFO1-AMT", "LFO 1\nAMOUNT", "lfo_depth", SECTION_LFO1, paramFromLfoDepthPercent(DEFAULT_LFO1_AMOUNT_PERCENT),
+    {"Amt", "L1A", "LFO1-AMT", "LFO 1\nAMT", "lfo_depth", SECTION_LFO1, paramFromLfoDepthPercent(DEFAULT_LFO1_AMOUNT_PERCENT),
      lfoDepthPercentFromParam, paramFromLfoDepthPercent, formatLfoAmount},
 
     {"Rate", "L2R", "LFO2-RATE", "LFO 2\nRATE", "lfo2_rate", SECTION_LFO2, paramFromLfoHz(DEFAULT_LFO2_RATE_HZ),
      lfoHzFromParam, paramFromLfoHz, formatLfoRate},
-    {"Amount", "L2A", "LFO2-AMT", "LFO 2\nAMOUNT", "lfo2_depth", SECTION_LFO2, paramFromLfoDepthPercent(DEFAULT_LFO2_AMOUNT_PERCENT),
+    {"Amt", "L2A", "LFO2-AMT", "LFO 2\nAMT", "lfo2_depth", SECTION_LFO2, paramFromLfoDepthPercent(DEFAULT_LFO2_AMOUNT_PERCENT),
      lfoDepthPercentFromParam, paramFromLfoDepthPercent, formatLfoAmount},
 
     {"Reverb", "Rvb", "REVERB-MIX", "REVERB\nMIX", "reverb", SECTION_EFFECTS, paramFromReverbMix(DEFAULT_REVERB_MIX),

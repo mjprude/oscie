@@ -132,12 +132,19 @@ void renderOverlay(int control, int pickupHint)
 
 // The layout: the sliders down the left, each param's name running up its slider, and the pots in
 // their square on the right, two lines apiece, each centered in its quarter of a cross. A gap
-// between the sliders and the pots sets the two sides apart.
+// between the sliders and the pots sets the two sides apart. The cross's line across is the
+// oscillators' shapes: the primary's on the left, the second's on the right.
 constexpr int LAYOUT_SLIDER_PITCH = 9; // a line of text on its side, and a gap
 constexpr int LAYOUT_POTS_LEFT = 3 * LAYOUT_SLIDER_PITCH + 11;
 constexpr int LAYOUT_POTS_CENTER_X = LAYOUT_POTS_LEFT + (SCREEN_WIDTH - LAYOUT_POTS_LEFT) / 2;
 constexpr int LAYOUT_ROW_HEIGHT = 31; // each row of pots, either side of a rule
 constexpr int LAYOUT_LINE_HEIGHT = 10;
+constexpr float LAYOUT_WAVE_CYCLES = 3.0f;  // each side
+constexpr float LAYOUT_SINE_CYCLES = 2.0f;  // fewer, so the curve reads as one
+constexpr int LAYOUT_WAVE_HALF_HEIGHT = 4; // clear of the names above and below
+constexpr int LAYOUT_WAVE_GAP = 2;         // either side of the line down the middle
+
+void drawWave(int centerX, int centerY, int width, int halfHeight, float cycles, short type);
 
 // In the small font, without the gap after the last character.
 int textWidth(int length)
@@ -162,7 +169,7 @@ void drawLayoutPot(int pot)
   }
 }
 
-void renderLayout()
+void renderLayout(const WaveReadout &wave)
 {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
@@ -180,8 +187,17 @@ void renderLayout()
   }
   display.setRotation(0);
 
+  // Each shape runs from its edge of the pots to just short of the line down the middle.
+  constexpr int WAVES_Y = LAYOUT_ROW_HEIGHT + 1;
+  constexpr int LEFT_WIDTH = LAYOUT_POTS_CENTER_X - LAYOUT_WAVE_GAP - LAYOUT_POTS_LEFT;
+  constexpr int RIGHT_START = LAYOUT_POTS_CENTER_X + 1 + LAYOUT_WAVE_GAP;
+  constexpr int RIGHT_WIDTH = SCREEN_WIDTH - 1 - RIGHT_START;
   display.drawFastVLine(LAYOUT_POTS_CENTER_X, 0, SCREEN_HEIGHT, SSD1306_WHITE);
-  display.drawFastHLine(LAYOUT_POTS_LEFT, LAYOUT_ROW_HEIGHT + 1, SCREEN_WIDTH - LAYOUT_POTS_LEFT, SSD1306_WHITE);
+  auto cycles = [](short type) { return type == WAVEFORM_SINE ? LAYOUT_SINE_CYCLES : LAYOUT_WAVE_CYCLES; };
+  drawWave(LAYOUT_POTS_LEFT + LEFT_WIDTH / 2, WAVES_Y, LEFT_WIDTH, LAYOUT_WAVE_HALF_HEIGHT, cycles(wave.primaryType),
+           wave.primaryType);
+  drawWave(RIGHT_START + RIGHT_WIDTH / 2, WAVES_Y, RIGHT_WIDTH, LAYOUT_WAVE_HALF_HEIGHT, cycles(wave.detuneType),
+           wave.detuneType);
   for (int pot = 0; pot < 4; ++pot)
   {
     drawLayoutPot(pot);
@@ -708,12 +724,13 @@ void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const Wav
     redraw = true;
   }
 
-  // The layout only changes when a knob is assigned, through the menu, which redraws it after.
+  // The layout changes when a knob is assigned, through the menu, which redraws it after, and when
+  // the encoder changes the oscillators' shapes.
   if (screenMode == ScreenMode::Layout)
   {
-    if (overlayControl == SCREEN_CONTROL_NONE && redraw)
+    if (overlayControl == SCREEN_CONTROL_NONE && (redraw || changedControl == SCREEN_CONTROL_WAVE))
     {
-      renderLayout();
+      renderLayout(wave);
     }
     return;
   }
