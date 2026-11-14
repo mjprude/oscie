@@ -6,15 +6,16 @@
 #include "screen.h"
 
 // The encoder button's menus, and which screen is up.
-// Turning the encoder steps around the stops: the face, the layout, LFO, Patches, Settings, the
-// values, Stats, and back to the face. LFO, Patches and Settings show their name, and a tap opens
-// them; in a list, Back returns to the name. A tap on Stats resets its peaks.
+// Turning the encoder steps around the stops: the face, the layout, LFO, Sliders, Knobs, Patches,
+// Settings, the values, Stats, and back to the face. The ones with lists show their name, and a
+// tap opens them; in a list, Back returns to the name. A tap on Stats resets its peaks.
 // Holding the button and turning steps the oscillators' shapes. Holding it and moving a knob
 // assigns that knob: turn the encoder to choose its param and tap to confirm. Holding it and
 // letting go without either goes back to the face, and so does a long press in a list (except on
 // a saved patch, where it offers to overwrite it).
 // On Patches, tapping a saved slot loads it and tapping an empty one saves there. On LFO, picking
-// a target shows a summary of the LFO. On Settings, tapping a setting changes it.
+// a target shows a summary of the LFO. On Sliders and Knobs, tapping a set puts it on the
+// sliders or the pots and shows the layout. On Settings, tapping a setting changes it.
 // Lists close after 30s without input and a page's name after 5s; those, the messages after a
 // pick, and moving a knob (other than the one being assigned) all go back to the face.
 

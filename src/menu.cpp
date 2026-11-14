@@ -2,6 +2,7 @@
 
 #include <Audio.h>
 
+#include "defaults.h"
 #include "params.h"
 #include "patch.h"
 #include "synth.h"
@@ -198,6 +199,61 @@ void showAssignList(int control)
     }
   }
   showList();
+}
+
+// --- Sliders and Knobs pages ---
+// Each puts one of knobSets on its side, the sliders or the pots, in one go, then shows the layout.
+
+constexpr int NUM_KNOB_SETS = sizeof(knobSets) / sizeof(knobSets[0]);
+constexpr int KNOB_SET_SIZE = NUM_CONTROLS / 2;
+
+int knobSetFirstControl = 0; // the side the open page sets: 0 the sliders, KNOB_SET_SIZE the pots
+
+void onKnobSetTap(int set)
+{
+  if (set == LIST_BACK)
+  {
+    returnToStop();
+    return;
+  }
+  for (int i = 0; i < KNOB_SET_SIZE; ++i)
+  {
+    const int control = knobSetFirstControl + i;
+    const int param = knobSets[set].params[i];
+    const int owner = controlOwningParam(param, control);
+    if (owner >= 0)
+    {
+      controlParam[owner] = controlParam[control]; // a swap, so no two knobs share a param
+      controlNeedsPickup(owner);
+    }
+    controlParam[control] = param;
+    controlNeedsPickup(control);
+  }
+  closeMenu();
+  screenShowLayoutFor(PATCH_LAYOUT_MS);
+}
+
+// Every set, then Back.
+void showKnobSets(const char *title, int firstControl)
+{
+  knobSetFirstControl = firstControl;
+  beginList(title, onKnobSetTap);
+  for (int set = 0; set < NUM_KNOB_SETS; ++set)
+  {
+    addListItem(knobSets[set].name, set);
+  }
+  addListItem("Back", LIST_BACK);
+  showList();
+}
+
+void openSlidersPage()
+{
+  showKnobSets("Sliders", 0);
+}
+
+void openKnobsPage()
+{
+  showKnobSets("Knobs", KNOB_SET_SIZE);
 }
 
 // --- Patches page ---
@@ -560,6 +616,8 @@ const MenuStop menuStops[] = {
     {nullptr, nullptr, ScreenMode::Scope},
     {nullptr, nullptr, ScreenMode::Layout},
     {"LFO", openLfoPage, ScreenMode::Scope},
+    {"Sliders", openSlidersPage, ScreenMode::Scope},
+    {"Knobs", openKnobsPage, ScreenMode::Scope},
     {"Patches", openPatchesPage, ScreenMode::Scope},
     {"Settings", openSettingsPage, ScreenMode::Scope},
     {nullptr, nullptr, ScreenMode::Controls},

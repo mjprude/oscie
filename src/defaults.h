@@ -59,6 +59,25 @@ constexpr int defaultControlParam[NUM_CONTROLS] = {
     PARAM_ATTACK, PARAM_DECAY, PARAM_RELEASE, PARAM_OCTAVE,
     PARAM_CUTOFF, PARAM_RESONANCE, PARAM_REVERB, PARAM_LFO1_RATE};
 
+// The Sliders and Knobs pages' sets, each four params to put on the sliders (S1-S4, left to right) or the pots
+// (P1-P4: top left, top right, bottom left, bottom right) in one go. A param another knob already
+// has swaps over to it. Names show in big text, so ten characters at most. Add or reorder freely.
+struct KnobSet
+{
+  const char *name;
+  int params[NUM_CONTROLS / 2];
+};
+constexpr KnobSet knobSets[] = {
+    {"Amp Env", {PARAM_ATTACK, PARAM_DECAY, PARAM_SUSTAIN, PARAM_RELEASE}},
+    {"Filter Env", {PARAM_FILTER_ATTACK, PARAM_FILTER_DECAY, PARAM_FILTER_SUSTAIN, PARAM_FILTER_RELEASE}},
+    {"Filter", {PARAM_CUTOFF, PARAM_RESONANCE, PARAM_FILTER_ENV_AMOUNT, PARAM_FILTER_DECAY}},
+    {"Oscillator", {PARAM_OCTAVE, PARAM_OSC_MIX, PARAM_OSC2_TUNE, PARAM_DETUNE}},
+    {"LFOs", {PARAM_LFO1_RATE, PARAM_LFO1_AMOUNT, PARAM_LFO2_RATE, PARAM_LFO2_AMOUNT}},
+    {"Effects", {PARAM_REVERB, PARAM_REVERB_ROOM, PARAM_DELAY_MIX, PARAM_DELAY_TIME}},
+    {"Delay", {PARAM_DELAY_TIME, PARAM_DELAY_MIX, PARAM_DELAY_FEEDBACK, PARAM_PAN}},
+    {"Live", {PARAM_CUTOFF, PARAM_RESONANCE, PARAM_LFO1_RATE, PARAM_LFO1_AMOUNT}},
+};
+
 // Where each LFO goes, LFO 1 then LFO 2: LFO_DEST_CUTOFF, LFO_DEST_PITCH and so on, or
 // LFO_DEST_NONE.
 constexpr int defaultLfoTargets[NUM_LFOS][NUM_LFO_TARGETS] = {
