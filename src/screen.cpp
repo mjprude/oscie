@@ -203,11 +203,61 @@ int menuRowHeight(const MenuReadout &menu, int item)
   return (menu.headings && menu.headings[item]) ? MENU_HEADING_HEIGHT : MENU_ROW_HEIGHT;
 }
 
-// A scrolling list with the selected row inverted, or a message.
+// Big text, one line or two split at a newline, centered both ways in the box.
+void printBoxed(const char *text, int left, int top, int width, int height)
+{
+  constexpr int LINE_HEIGHT = 16;
+  const char *newline = strchr(text, '\n');
+  const int lines = newline ? 2 : 1;
+  int y = top + (height - (lines * LINE_HEIGHT - 2)) / 2;
+  display.setTextSize(2);
+  for (int line = 0; line < lines; ++line)
+  {
+    const int length = (line == 0 && newline) ? newline - text : static_cast<int>(strlen(text));
+    display.setCursor(left + (width - (length * 12 - 2)) / 2, y);
+    display.write(reinterpret_cast<const uint8_t *>(text), length);
+    text += length + 1;
+    y += LINE_HEIGHT;
+  }
+}
+
+// The summary's tiny label sits in a rule between the top and bottom rows.
+constexpr int SUMMARY_TOP_HEIGHT = 31;
+constexpr int SUMMARY_LABEL_Y = 33;
+constexpr int SUMMARY_BOTTOM_Y = 41;
+
+// "---- LFO1 ----": the small text centered, with a rule either side.
+void drawRuledLabel(const char *text, int y)
+{
+  const int width = static_cast<int>(strlen(text)) * 6 - 1;
+  const int left = (SCREEN_WIDTH - width) / 2;
+  display.setTextSize(1);
+  display.setCursor(left, y);
+  display.print(text);
+  display.drawFastHLine(0, y + 3, left - 3, SSD1306_WHITE);
+  display.drawFastHLine(left + width + 3, y + 3, SCREEN_WIDTH - (left + width + 3), SSD1306_WHITE);
+}
+
+// A scrolling list with the selected row inverted, a message, or a summary.
 void renderMenu(const MenuReadout &menu)
 {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
+
+  if (menu.summaryTop)
+  {
+    constexpr int HALF_WIDTH = SCREEN_WIDTH / 2;
+    constexpr int BOTTOM_HEIGHT = SCREEN_HEIGHT - SUMMARY_BOTTOM_Y;
+    display.setTextWrap(false);
+    printBoxed(menu.summaryTop, 0, 0, SCREEN_WIDTH, SUMMARY_TOP_HEIGHT);
+    drawRuledLabel(menu.summaryLabel, SUMMARY_LABEL_Y);
+    display.drawFastVLine(HALF_WIDTH - 1, SUMMARY_BOTTOM_Y, BOTTOM_HEIGHT, SSD1306_WHITE);
+    printBoxed(menu.summaryLeft, 0, SUMMARY_BOTTOM_Y, HALF_WIDTH - 1, BOTTOM_HEIGHT);
+    printBoxed(menu.summaryRight, HALF_WIDTH, SUMMARY_BOTTOM_Y, HALF_WIDTH, BOTTOM_HEIGHT);
+    display.setTextWrap(true);
+    display.display();
+    return;
+  }
 
   if (menu.items == nullptr)
   {

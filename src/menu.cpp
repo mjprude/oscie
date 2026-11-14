@@ -15,6 +15,7 @@ enum class MenuState
 constexpr uint32_t MENU_HOLD_MS = 300;      // a press longer than this is a hold, not a tap
 constexpr uint32_t MENU_TIMEOUT_MS = 30000; // menus close after this long without input
 constexpr uint32_t MENU_MESSAGE_MS = 1000;
+constexpr uint32_t MENU_SUMMARY_MS = 2000; // a message with more to read
 constexpr uint32_t MENU_LONG_PRESS_MS = 600; // holding this long on a list item is a long press
 
 MenuState menuState = MenuState::Idle;
@@ -107,11 +108,29 @@ void moveListSelection(int32_t steps)
 
 char messageTitle[16];
 char messageLine[24];
+uint32_t messageMs = MENU_MESSAGE_MS;
+
+// A message can be a summary instead; see MenuReadout.
+bool messageIsSummary = false;
+char summaryTop[24];
+char summaryLabel[12];
+char summaryLeft[8];
+char summaryRight[8];
 
 void showMessage(const char *title, const char *line)
 {
   strlcpy(messageTitle, title, sizeof(messageTitle));
   strlcpy(messageLine, line, sizeof(messageLine));
+  messageMs = MENU_MESSAGE_MS;
+  messageIsSummary = false;
+  setMenuState(MenuState::Message);
+}
+
+// Shows the summary as it's set in summaryTop and the rest.
+void showSummary(uint32_t ms)
+{
+  messageMs = ms;
+  messageIsSummary = true;
   setMenuState(MenuState::Message);
 }
 
@@ -297,10 +316,67 @@ int lfoPickSlot = 0;
 
 void showLfoTargets(int selectSlot);
 
+// The rate in five characters at most, for the LFO summary: "2Hz", "2.5Hz", "12Hz", ".05Hz".
+void formatLfoSummaryRate(char *buf, size_t len, float hz)
+{
+  const int hundredths = static_cast<int>(lroundf(hz * 100.0f));
+  const int tenths = static_cast<int>(lroundf(hz * 10.0f));
+  if (hz <= 0.0f)
+  {
+    snprintf(buf, len, "OFF");
+  }
+  else if (hundredths < 100)
+  {
+    snprintf(buf, len, ".%02dHz", hundredths);
+  }
+  else if (tenths < 100 && tenths % 10 != 0)
+  {
+    snprintf(buf, len, "%d.%dHz", tenths / 10, tenths % 10);
+  }
+  else
+  {
+    snprintf(buf, len, "%dHz", static_cast<int>(lroundf(hz)));
+  }
+}
+
+// Sets the target and closes the menu, with a summary of the LFO on the way out:
+//    OSC2 PITCH
+//    RESONANCE
+//  ---- LFO1 ----
+//    30%  | 2Hz
 void onLfoPickTap(int dest)
 {
   lfoTargets[lfoPickSlot] = dest;
-  showLfoTargets(lfoPickSlot);
+
+  // A line per target, leaving out None and a repeat.
+  summaryTop[0] = '\0';
+  for (int slot = 0; slot < NUM_LFO_TARGETS; ++slot)
+  {
+    const int target = lfoTargets[slot];
+    if (target == LFO_DEST_NONE || (slot > 0 && target == lfoTargets[0]))
+    {
+      continue;
+    }
+    if (summaryTop[0])
+    {
+      strlcat(summaryTop, "\n", sizeof(summaryTop));
+    }
+    strlcat(summaryTop, lfoDestDefs[target].name, sizeof(summaryTop));
+  }
+  if (!summaryTop[0])
+  {
+    strlcpy(summaryTop, "No target", sizeof(summaryTop));
+  }
+  for (char *c = summaryTop; *c; ++c)
+  {
+    *c = toupper(*c);
+  }
+
+  strlcpy(summaryLabel, "LFO1", sizeof(summaryLabel));
+  snprintf(summaryLeft, sizeof(summaryLeft), "%d%%",
+           static_cast<int>(lroundf(lfoDepthFromParam(paramValues[PARAM_LFO_AMOUNT]) * 100.0f)));
+  formatLfoSummaryRate(summaryRight, sizeof(summaryRight), lfoHzFromParam(paramValues[PARAM_LFO_RATE]));
+  showSummary(MENU_SUMMARY_MS);
 }
 
 // Every destination, None first, opening on the slot's current one.
@@ -465,7 +541,7 @@ bool updateMenu(const ControlsInput &input)
     return false;
 
   case MenuState::Message:
-    if (millis() - menuChangedMs >= MENU_MESSAGE_MS)
+    if (millis() - menuChangedMs >= messageMs)
     {
       closeMenu();
     }
@@ -521,8 +597,18 @@ MenuReadout menuReadout()
     break;
   case MenuState::Message:
     readout.active = true;
-    readout.title = messageTitle;
-    readout.line1 = messageLine;
+    if (messageIsSummary)
+    {
+      readout.summaryTop = summaryTop;
+      readout.summaryLabel = summaryLabel;
+      readout.summaryLeft = summaryLeft;
+      readout.summaryRight = summaryRight;
+    }
+    else
+    {
+      readout.title = messageTitle;
+      readout.line1 = messageLine;
+    }
     break;
   }
   return readout;

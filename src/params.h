@@ -99,7 +99,7 @@ enum LfoDest
 
 struct LfoDestDef
 {
-  const char *name; // fits the menu's big text
+  const char *name; // fits the menu's big text: ten characters at most
   const char *key;  // saved in patches; never change it once patches use it
 };
 

@@ -29,6 +29,14 @@ struct MenuReadout
   // Message otherwise: the title and up to two small lines.
   const char *line1;
   const char *line2;
+
+  // Instead of either, a summary when summaryTop is set: big text across the top, one line or two
+  // split at a newline, ten characters a line; a tiny label in a rule across the middle; and big
+  // text in the bottom left and right, five characters each.
+  const char *summaryTop;
+  const char *summaryLabel;
+  const char *summaryLeft;
+  const char *summaryRight;
 };
 
 // Values for screenUpdate's changedControl: 0-7 are the controls (S1-S4, P1-P4).
