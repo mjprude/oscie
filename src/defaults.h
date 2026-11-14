@@ -43,7 +43,8 @@ constexpr float DEFAULT_LFO2_RATE_HZ = 1.0f;
 constexpr float DEFAULT_LFO2_AMOUNT_PERCENT = 5.0f;
 
 // Effects. A mix of 0 is off.
-constexpr float DEFAULT_REVERB_MIX = 0.0f; // 0-1
+constexpr float DEFAULT_REVERB_MIX = 0.0f;  // 0-1
+constexpr float DEFAULT_REVERB_ROOM = 0.5f; // 0-1: bigger rings on longer
 constexpr float DEFAULT_DELAY_TIME_MS = 300.0f;
 constexpr float DEFAULT_DELAY_MIX = 0.0f; // 0-1
 constexpr float DEFAULT_DELAY_FEEDBACK_PERCENT = 40.0f;
@@ -123,8 +124,10 @@ constexpr float DELAY_TONE_HZ = 4000.0f;
 // of full scale. Linear below it, so lower is gentler on loud tails.
 constexpr float DELAY_LIMITER_KNEE = 0.7f;
 
-constexpr float REVERB_DAMPING = 0.25f; // higher loses treble faster
-// Level into the reverb, before the room-size compensation in reverbSendGain().
+// How fast the reverb's treble dies away compared with its lows, 0-1, as a plate's or room's
+// surfaces soak it up. 0 keeps it bright; higher darkens the tail.
+constexpr float REVERB_DAMPING = 0.75f;
+// Level into the reverb. Its output is as loud as its input, give or take.
 constexpr float REVERB_SEND_GAIN = 1.0f;
 
 // --- Keyboard and MIDI ---

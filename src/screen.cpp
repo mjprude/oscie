@@ -275,6 +275,22 @@ void renderMenu(const MenuReadout &menu)
     return;
   }
 
+  if (menu.lines)
+  {
+    display.setTextSize(1);
+    printCentered(menu.title, 0, 1);
+    display.drawFastHLine(0, MENU_TITLE_HEIGHT - 2, SCREEN_WIDTH, SSD1306_WHITE);
+    display.setTextWrap(false); // a line too long is cut off rather than running into the next
+    for (int line = 0; line < menu.lineCount; ++line)
+    {
+      display.setCursor(0, MENU_TITLE_HEIGHT + 1 + line * 9);
+      display.print(menu.lines[line]);
+    }
+    display.setTextWrap(true);
+    display.display();
+    return;
+  }
+
   if (menu.items == nullptr)
   {
     if (menu.title)

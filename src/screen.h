@@ -37,6 +37,11 @@ struct MenuReadout
   const char *summaryLabel;
   const char *summaryLeft;
   const char *summaryRight;
+
+  // Instead of any of those, small text when lines is set: title at the top, then a line apiece,
+  // six at most, twenty-one characters each.
+  const char *const *lines;
+  int lineCount;
 };
 
 // Values for screenUpdate's changedControl: 0-7 are the controls (S1-S4, P1-P4).

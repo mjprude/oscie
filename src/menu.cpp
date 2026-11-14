@@ -1,7 +1,10 @@
 #include "menu.h"
 
+#include <Audio.h>
+
 #include "params.h"
 #include "patch.h"
+#include "synth.h"
 
 enum class MenuState
 {
@@ -10,6 +13,7 @@ enum class MenuState
   ChoosingPage, // button down and encoder turned: choosing a page to open on release
   List,         // a list screen: turn to choose, tap to act
   Message,      // a result, briefly, then back to Idle
+  Stats,        // CPU and memory, kept up to date until a tap
 };
 
 constexpr uint32_t MENU_HOLD_MS = 300;      // a press longer than this is a hold, not a tap
@@ -479,6 +483,51 @@ void openSettingsPage()
   showSettings(SETTING_LFO_LED);
 }
 
+// --- Stats page ---
+// How hard the audio code is working, refreshed every MENU_STATS_MS. It stays up while knobs move
+// and doesn't time out, so it can be watched while playing. Turning the encoder resets the peaks.
+
+constexpr uint32_t MENU_STATS_MS = 500;
+constexpr int NUM_STATS_LINES = 6;
+char statsText[NUM_STATS_LINES][24];
+const char *const statsLines[NUM_STATS_LINES] = {statsText[0], statsText[1], statsText[2],
+                                                 statsText[3], statsText[4], statsText[5]};
+uint32_t loopsCounted = 0;
+uint32_t loopsPerSecond = 0;
+
+// Counts loops, for the loop rate. Called every loop.
+void countLoop()
+{
+  static uint32_t secondStartMs = 0;
+  ++loopsCounted;
+  if (millis() - secondStartMs >= 1000)
+  {
+    loopsPerSecond = loopsCounted;
+    loopsCounted = 0;
+    secondStartMs = millis();
+  }
+}
+
+void refreshStats()
+{
+  const SynthCpu cpu = synthCpu();
+  snprintf(statsText[0], sizeof(statsText[0]), "CPU %.1f%% peak %.1f%%", AudioProcessorUsage(),
+           AudioProcessorUsageMax());
+  snprintf(statsText[1], sizeof(statsText[1]), "Voices %.1f", cpu.voices);
+  snprintf(statsText[2], sizeof(statsText[2]), "Reverb %.1f Delay %.1f", cpu.reverb, cpu.delay);
+  snprintf(statsText[3], sizeof(statsText[3]), "Mem %d pk %d of %d", AudioMemoryUsage(), AudioMemoryUsageMax(),
+           AUDIO_MEMORY_BLOCKS);
+  snprintf(statsText[4], sizeof(statsText[4]), "Loop %lu/s", static_cast<unsigned long>(loopsPerSecond));
+  snprintf(statsText[5], sizeof(statsText[5]), "Turn: reset peaks");
+  ++menuRevision;
+}
+
+void openStatsPage()
+{
+  refreshStats();
+  setMenuState(MenuState::Stats);
+}
+
 // --- Pages ---
 
 struct MenuPage
@@ -491,6 +540,7 @@ const MenuPage menuPages[] = {
     {"LFO", openLfoPage},
     {"Patches", openPatchesPage},
     {"Settings", openSettingsPage},
+    {"Stats", openStatsPage},
 };
 
 constexpr int NUM_MENU_PAGES = sizeof(menuPages) / sizeof(menuPages[0]);
@@ -500,6 +550,8 @@ int menuPage = 0;
 
 bool updateMenu(const ControlsInput &input)
 {
+  countLoop();
+
   // Moving a knob leaves whatever menu is open, so its value shows on the screen underneath.
   // While assigning, the knob being assigned doesn't count: it's held back from its param.
   const bool menuOpen = menuState == MenuState::ChoosingPage || menuState == MenuState::List ||
@@ -596,6 +648,27 @@ bool updateMenu(const ControlsInput &input)
       closeMenu();
     }
     return false;
+
+  case MenuState::Stats:
+    if (tapped)
+    {
+      closeMenu();
+    }
+    else
+    {
+      if (input.encoderDelta != 0)
+      {
+        AudioProcessorUsageMaxReset();
+        AudioMemoryUsageMaxReset();
+      }
+      static uint32_t refreshedMs = 0;
+      if (input.encoderDelta != 0 || millis() - refreshedMs >= MENU_STATS_MS)
+      {
+        refreshStats();
+        refreshedMs = millis();
+      }
+    }
+    return false;
   }
   return false;
 }
@@ -659,6 +732,12 @@ MenuReadout menuReadout()
       readout.title = messageTitle;
       readout.line1 = messageLine;
     }
+    break;
+  case MenuState::Stats:
+    readout.active = true;
+    readout.title = "Stats";
+    readout.lines = statsLines;
+    readout.lineCount = NUM_STATS_LINES;
     break;
   }
   return readout;

@@ -47,6 +47,7 @@ enum Param
   PARAM_LFO2_AMOUNT,
 
   PARAM_REVERB,
+  PARAM_REVERB_ROOM,
   PARAM_DELAY_TIME,
   PARAM_DELAY_MIX,
   PARAM_DELAY_FEEDBACK,
@@ -137,7 +138,8 @@ float octaveShiftFromParam(float value); // in octaves
 float cutoffHzFromParam(float value);
 float resonanceFromParam(float value);
 float filterEnvOctavesFromParam(float value);
-float reverbMixFromParam(float value); // 0 when the reverb is bypassed
+float reverbMixFromParam(float value);  // 0 when the reverb is bypassed
+float reverbRoomFromParam(float value); // the reverb's size, 0-1: longer tails
 float delayMsFromParam(float value);
 float delayMixFromParam(float value); // 0 when the delay is off
 float delayFeedbackFromParam(float value);

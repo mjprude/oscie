@@ -1,6 +1,7 @@
 #include "synth.h"
 
 #include <Audio.h>
+#include <effect_platereverb_i16.h>
 
 #include "defaults.h"
 #include "params.h"
@@ -70,9 +71,10 @@ AudioEffectWaveshaper waveshape1; //xy=1250,435
 AudioMixer4 tremoloMod; //xy=1090,560
 AudioEffectMultiply tremolo; //xy=1250,520
 AudioAmplifier amp1; //xy=1400,435
-// reverbSend: level into the reverb, see reverbSendGain()
+// reverbSend: level into the reverb
 AudioAmplifier reverbSend; //xy=1550,380
-AudioEffectFreeverb freeverb1; //xy=1700,380
+// hexefx's plate reverb: stereo in and out, with reverbSend feeding both inputs.
+AudioEffectPlateReverb_i16 plateReverb; //xy=1700,380
 // Delay: delayFeedback mixes the input (ch0) with the delay's own output (ch1), so each echo
 // repeats quieter. The repeats go through delayTone, a low-pass that darkens each pass, and
 // everything entering the line goes through delayLimiter, which rounds off long, loud tails. When the time changes, delayFade0 and delayFade1 crossfade between the line's
@@ -84,8 +86,10 @@ AudioEffectDelay delayLine; //xy=1700,500
 AudioEffectFade delayFade0; //xy=1850,500
 AudioEffectFade delayFade1; //xy=1850,560
 AudioMixer4 delayTaps; //xy=2020,700
-// outMix: ch0 dry, ch1 reverb, ch2 delay
-AudioMixer4 outMix; //xy=1850,435
+// outMixLeft and outMixRight, a side each: ch0 dry, ch1 reverb, ch2 delay. Dry and the delay are
+// the same on both sides; the reverb differs.
+AudioMixer4 outMixLeft; //xy=1850,400
+AudioMixer4 outMixRight; //xy=1850,470
 AudioOutputI2S i2s1; //xy=2020,380
 AudioOutputUSB usb1; //xy=2020,440
 AudioConnection patchCord1(waveform1, 0, oscMix1, 0);
@@ -174,9 +178,12 @@ AudioConnection patchCord22(waveshape1, 0, tremolo, 0);
 AudioConnection patchCordTremoloMod(tremoloMod, 0, tremolo, 1);
 AudioConnection patchCordTremolo(tremolo, 0, amp1, 0);
 AudioConnection patchCord25(amp1, reverbSend);
-AudioConnection patchCord26(reverbSend, freeverb1);
-AudioConnection patchCord27(amp1, 0, outMix, 0);
-AudioConnection patchCord28(freeverb1, 0, outMix, 1);
+AudioConnection patchCordReverbInLeft(reverbSend, 0, plateReverb, 0);
+AudioConnection patchCordReverbInRight(reverbSend, 0, plateReverb, 1);
+AudioConnection patchCordDryLeft(amp1, 0, outMixLeft, 0);
+AudioConnection patchCordDryRight(amp1, 0, outMixRight, 0);
+AudioConnection patchCordReverbLeft(plateReverb, 0, outMixLeft, 1);
+AudioConnection patchCordReverbRight(plateReverb, 1, outMixRight, 1);
 AudioConnection patchCordDelayIn(amp1, 0, delayFeedback, 0);
 AudioConnection patchCordDelayLimiter(delayFeedback, 0, delayLimiter, 0);
 AudioConnection patchCordDelayLine(delayLimiter, 0, delayLine, 0);
@@ -186,13 +193,14 @@ AudioConnection patchCordDelayFade0(delayFade0, 0, delayTaps, 0);
 AudioConnection patchCordDelayFade1(delayFade1, 0, delayTaps, 1);
 AudioConnection patchCordDelayTone(delayTaps, 0, delayTone, 0);
 AudioConnection patchCordDelayRepeat(delayTone, 0, delayFeedback, 1);
-AudioConnection patchCordDelayOut(delayTaps, 0, outMix, 2);
-AudioConnection patchCord30(outMix, 0, i2s1, 0);
-AudioConnection patchCord31(outMix, 0, i2s1, 1);
-AudioConnection patchCord32(outMix, 0, usb1, 0);
-AudioConnection patchCord33(outMix, 0, usb1, 1);
+AudioConnection patchCordDelayOutLeft(delayTaps, 0, outMixLeft, 2);
+AudioConnection patchCordDelayOutRight(delayTaps, 0, outMixRight, 2);
+AudioConnection patchCord30(outMixLeft, 0, i2s1, 0);
+AudioConnection patchCord31(outMixRight, 0, i2s1, 1);
+AudioConnection patchCord32(outMixLeft, 0, usb1, 0);
+AudioConnection patchCord33(outMixRight, 0, usb1, 1);
 AudioRecordQueue scopeQueue; //xy=2020,560
-AudioConnection patchCord34(outMix, 0, scopeQueue, 0);
+AudioConnection patchCord34(outMixLeft, 0, scopeQueue, 0); // the face's scope shows the left side
 AudioControlSGTL5000 sgtl5000_1; //xy=2020,640
 // GUItool: end automatically generated code
 // clang-format on
@@ -268,6 +276,31 @@ void synthStepWaveCombo(int32_t steps)
 {
   waveComboIndex = wrapIndex(waveComboIndex + steps, NUM_WAVE_COMBOS);
   applyWaveCombo(waveComboIndex);
+}
+
+// The CPU use of a group of audio objects, added up.
+template <typename T, size_t N>
+float processorUsage(T *const (&objects)[N])
+{
+  float total = 0.0f;
+  for (T *object : objects)
+  {
+    total += object->processorUsage();
+  }
+  return total;
+}
+
+SynthCpu synthCpu()
+{
+  SynthCpu cpu;
+  cpu.voices = processorUsage(oscillators) + processorUsage(detuneOscillators) + processorUsage(oscMixes) +
+               processorUsage(filterEnvelopes) + processorUsage(filterMods) + processorUsage(voiceFilters) +
+               processorUsage(envelopes);
+  cpu.reverb = reverbSend.processorUsage() + plateReverb.processorUsage();
+  cpu.delay = delayFeedback.processorUsage() + delayLimiter.processorUsage() + delayLine.processorUsage() +
+              delayFade0.processorUsage() + delayFade1.processorUsage() + delayTaps.processorUsage() +
+              delayTone.processorUsage();
+  return cpu;
 }
 
 WaveReadout synthWaveReadout()
@@ -460,23 +493,6 @@ void updateDelayTime(float ms)
   }
 }
 
-// Freeverb's comb filters ring louder as room size (feedback) goes up, and with several notes
-// held they saturate inside the effect and crackle. Scale the send into the reverb by the combs'
-// power gain, relative to the smallest room, so the level stays roughly constant as the room grows.
-
-float reverbCombFeedback(float room)
-{
-  // Mirrors AudioEffectFreeverb::roomsize().
-  return (constrain(room, 0.0f, 1.0f) * 9175.04f + 22937.0f) / 32768.0f;
-}
-
-float reverbSendGain(float room)
-{
-  const float g = reverbCombFeedback(room);
-  const float g0 = reverbCombFeedback(0.0f);
-  return REVERB_SEND_GAIN * sqrtf((1.0f - g * g) / (1.0f - g0 * g0));
-}
-
 // Osc 2 Tune in semitones, with hysteresis so a knob resting on a boundary doesn't flip between
 // two pitches. The screen rounds plainly, so right at a boundary it can be one off.
 int osc2Semitones(float value)
@@ -506,7 +522,7 @@ void buildSaturationCurve()
 void synthBegin()
 {
   // Most of this is the delay line: DELAY_MAX_MS needs about 345 blocks of 2.9ms each.
-  AudioMemory(500);
+  AudioMemory(AUDIO_MEMORY_BLOCKS);
 
   sgtl5000_1.enable();
   // The headphone amp sits at 0dB; the Volume param works through the DAC, which ramps smoothly.
@@ -539,8 +555,14 @@ void synthBegin()
 
   amp1.gain(0.90f);
   reverbSend.gain(0.0f);
-  freeverb1.roomsize(0.0f);
-  freeverb1.damping(REVERB_DAMPING);
+  // The plate reverb starts bypassed, passing its input straight through, so it's switched on here.
+  // It puts out only its reverb unless told otherwise, as a send effect should.
+  plateReverb.bypass_set(false);
+  if (!plateReverb.isInitialized())
+  {
+    Serial.println("Plate reverb failed to start (out of memory?); it will be silent");
+  }
+  plateReverb.hidamp(REVERB_DAMPING);
 
   delayFeedback.gain(0, 0.5f);
   buildDelayLimiter();
@@ -625,7 +647,7 @@ void synthUpdate()
   float cutoff = cutoffHzFromParam(soundValues[PARAM_CUTOFF]);
   float resonance = resonanceFromParam(soundValues[PARAM_RESONANCE]);
   float reverbMix = reverbMixFromParam(soundValues[PARAM_REVERB]);
-  const float room = reverbMix; // the Reverb knob grows the room along with the wet level
+  const float room = reverbRoomFromParam(soundValues[PARAM_REVERB_ROOM]);
   currentOctaveShift = octaveShiftFromParam(soundValues[PARAM_OCTAVE]);
   currentOsc2Ratio = powf(2.0f, osc2Semitones(soundValues[PARAM_OSC2_TUNE]) / 12.0f) *
                      detuneRatioFromParam(soundValues[PARAM_DETUNE]);
@@ -649,13 +671,22 @@ void synthUpdate()
       filterMods[i]->gain(1 + lfo, lfoDepth[lfo][LFO_DEST_CUTOFF] * LFO_CUTOFF_OCTAVES / FILTER_ENV_OCTAVES);
     }
   }
-  freeverb1.roomsize(room);
-  reverbSend.gain(reverbMix > 0.0f ? reverbSendGain(room) : 0.0f);
+  // size() also resets the reverb's input level, so it's only called when the room changes.
+  static float lastRoom = -1.0f;
+  if (room != lastRoom)
+  {
+    plateReverb.size(room);
+    lastRoom = room;
+  }
+  reverbSend.gain(reverbMix > 0.0f ? REVERB_SEND_GAIN : 0.0f);
   // Each effect pulls the dry level down a little as it comes up, as the reverb always has.
   const float delayMix = delayMixFromParam(soundValues[PARAM_DELAY_MIX]);
-  outMix.gain(0, (1.0f - 0.5f * reverbMix) * (1.0f - 0.5f * delayMix));
-  outMix.gain(1, reverbMix);
-  outMix.gain(2, delayMix);
+  for (AudioMixer4 *mix : {&outMixLeft, &outMixRight})
+  {
+    mix->gain(0, (1.0f - 0.5f * reverbMix) * (1.0f - 0.5f * delayMix));
+    mix->gain(1, reverbMix);
+    mix->gain(2, delayMix);
+  }
 
   updateDelayTime(delayMsFromParam(soundValues[PARAM_DELAY_TIME]));
   delayFeedback.gain(1, 0.5f * delayFeedbackFromParam(soundValues[PARAM_DELAY_FEEDBACK])); // see buildDelayLimiter()

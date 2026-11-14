@@ -86,7 +86,7 @@ float filterEnvOctavesFromParam(float value)
   return value * FILTER_ENV_OCTAVES;
 }
 
-// Bottom of the range is fully dry; above that, the reverb raises both room size and wet level.
+// Bottom of the range is fully dry and bypasses the reverb.
 float reverbMixFromParam(float value)
 {
   return (value <= 0.01f) ? 0.0f : value;
@@ -402,6 +402,21 @@ float identity(float value)
   return value;
 }
 
+float reverbRoomFromParam(float value)
+{
+  return value;
+}
+
+float paramFromReverbRoom(float room)
+{
+  return room;
+}
+
+void formatReverbRoom(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, reverbRoomFromParam(value) * 100.0f, 0, "%");
+}
+
 // Volume isn't in patches, so it has no units otherwise; this is just for its default.
 float paramFromVolumeDb(float db)
 {
@@ -458,8 +473,10 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Amt", "L2A", "LFO2-AMT", "LFO 2\nAMT", "lfo2_depth", SECTION_LFO2, paramFromLfoDepthPercent(DEFAULT_LFO2_AMOUNT_PERCENT),
      lfoDepthPercentFromParam, paramFromLfoDepthPercent, formatLfoAmount},
 
-    {"Reverb", "Rvb", "REVERB-MIX", "REVERB\nMIX", "reverb", SECTION_EFFECTS, paramFromReverbMix(DEFAULT_REVERB_MIX),
+    {"Reverb Mix", "Rvb", "REVERB-MIX", "REVERB\nMIX", "reverb", SECTION_EFFECTS, paramFromReverbMix(DEFAULT_REVERB_MIX),
      reverbMixFromParam, paramFromReverbMix, formatReverb},
+    {"Room Size", "Rom", "REVB-ROOM", "REVERB\nROOM", "reverb_room", SECTION_EFFECTS, paramFromReverbRoom(DEFAULT_REVERB_ROOM),
+     reverbRoomFromParam, paramFromReverbRoom, formatReverbRoom},
     {"Delay Time", "DlT", "DELAY-TIME", "DELAY\nTIME", "delay_time", SECTION_EFFECTS, paramFromDelayMs(DEFAULT_DELAY_TIME_MS),
      delayMsFromParam, paramFromDelayMs, formatDelayTime},
     {"Delay Mix", "DlM", "DELAY-MIX", "DELAY\nMIX", "delay_mix", SECTION_EFFECTS, paramFromDelayMix(DEFAULT_DELAY_MIX),

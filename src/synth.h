@@ -9,6 +9,18 @@
 
 constexpr int NUM_VOICES = 6;
 
+// The audio blocks synthBegin() sets aside. Most go to the delay line.
+constexpr int AUDIO_MEMORY_BLOCKS = 500;
+
+// The audio code's CPU use on its last pass, by part, in percent of the time it has.
+struct SynthCpu
+{
+  float voices; // oscillators, filters and envelopes
+  float reverb;
+  float delay;
+};
+SynthCpu synthCpu();
+
 // Starts audio and gives the audio objects their fixed settings. Call once, early in setup.
 void synthBegin();
 
