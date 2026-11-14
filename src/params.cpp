@@ -20,7 +20,7 @@ const LfoDestDef lfoDestDefs[NUM_LFO_DESTS] = {
     {"Resonance", "resonance"},
 };
 
-int lfoTargets[NUM_LFO_TARGETS] = {};
+int lfoTargets[NUM_LFOS][NUM_LFO_TARGETS] = {};
 
 int lfoDestFromKey(const char *key)
 {
@@ -410,7 +410,7 @@ float paramFromVolumeDb(float db)
 }
 
 const char *const sectionNames[NUM_SECTIONS] = {
-    "Envelope", "Filter", "Oscillators", "LFO", "Effects", "Output"};
+    "Envelope", "Filter", "Oscillators", "LFO 1", "LFO 2", "Effects", "Output"};
 
 // Defaults come from defaults.h, in real units, through each param's fromUnits.
 const ParamDef paramDefs[NUM_PARAMS] = {
@@ -447,11 +447,16 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Detune", "Det", "OSC-DETUNE", "OSC\nDETUNE", "detune", SECTION_OSCILLATORS, paramFromDetuneCents(DEFAULT_DETUNE_CENTS),
      detuneCentsFromParam, paramFromDetuneCents, formatDetune},
 
-    {"Rate", "LFO", "LFO-RATE", "LFO\nRATE", "lfo_rate", SECTION_LFO, paramFromLfoHz(DEFAULT_LFO_RATE_HZ),
+    // LFO 1 keeps the keys from when there was only one LFO. Amount's is a new key since it changed
+    // from octaves to percent.
+    {"Rate", "L1R", "LFO1-RATE", "LFO 1\nRATE", "lfo_rate", SECTION_LFO1, paramFromLfoHz(DEFAULT_LFO1_RATE_HZ),
      lfoHzFromParam, paramFromLfoHz, formatLfoRate},
-    // A new key since it changed from octaves to percent. 5% on the cutoff is 0.15 octave, close
-    // to the old fixed depth of 0.16.
-    {"Amount", "LAm", "LFO-AMOUNT", "LFO\nAMOUNT", "lfo_depth", SECTION_LFO, paramFromLfoDepthPercent(DEFAULT_LFO_AMOUNT_PERCENT),
+    {"Amount", "L1A", "LFO1-AMT", "LFO 1\nAMOUNT", "lfo_depth", SECTION_LFO1, paramFromLfoDepthPercent(DEFAULT_LFO1_AMOUNT_PERCENT),
+     lfoDepthPercentFromParam, paramFromLfoDepthPercent, formatLfoAmount},
+
+    {"Rate", "L2R", "LFO2-RATE", "LFO 2\nRATE", "lfo2_rate", SECTION_LFO2, paramFromLfoHz(DEFAULT_LFO2_RATE_HZ),
+     lfoHzFromParam, paramFromLfoHz, formatLfoRate},
+    {"Amount", "L2A", "LFO2-AMT", "LFO 2\nAMOUNT", "lfo2_depth", SECTION_LFO2, paramFromLfoDepthPercent(DEFAULT_LFO2_AMOUNT_PERCENT),
      lfoDepthPercentFromParam, paramFromLfoDepthPercent, formatLfoAmount},
 
     {"Reverb", "Rvb", "REVERB-MIX", "REVERB\nMIX", "reverb", SECTION_EFFECTS, paramFromReverbMix(DEFAULT_REVERB_MIX),
@@ -478,8 +483,5 @@ void paramsBegin()
   {
     controlParam[i] = defaultControlParam[i];
   }
-  for (int i = 0; i < NUM_LFO_TARGETS; ++i)
-  {
-    lfoTargets[i] = defaultLfoTargets[i];
-  }
+  memcpy(lfoTargets, defaultLfoTargets, sizeof(lfoTargets));
 }

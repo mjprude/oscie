@@ -4,7 +4,7 @@
 
 #include "screen.h"
 
-// The sound engine: the audio graph, six voices, the oscillator shape pairs and the LFO. It plays
+// The sound engine: the audio graph, six voices, the oscillator shape pairs and the LFOs. It plays
 // whatever paramValues and lfoTargets (params.h) say.
 
 constexpr int NUM_VOICES = 6;
@@ -12,12 +12,12 @@ constexpr int NUM_VOICES = 6;
 // Starts audio and gives the audio objects their fixed settings. Call once, early in setup.
 void synthBegin();
 
-// Applies the current params and LFO to the audio objects. Call every loop.
+// Applies the current params and LFOs to the audio objects. Call every loop.
 void synthUpdate();
 
-// When the LFO last peaked, in millis(), or 0 if it hasn't yet. It shares the audio LFO's rate
-// but not its phase (see synthUpdate()).
-uint32_t synthLfoLastPeakMs();
+// When an LFO (0 or 1) last peaked, in millis(), or 0 if it hasn't yet. It shares the audio LFO's
+// rate but not its phase (see synthUpdate()).
+uint32_t synthLfoLastPeakMs(int lfo);
 
 // note is a MIDI note number (60 is middle C), before the Octave param's shift. velocity is 0-1;
 // the keyboard has none, so it plays at 1. With all voices busy, the oldest is taken. Off releases

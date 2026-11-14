@@ -46,10 +46,7 @@ void patchDefaults(Patch &patch)
     patch.controlParam[i] = defaultControlParam[i];
   }
   patch.wave[0] = '\0';
-  for (int i = 0; i < NUM_LFO_TARGETS; ++i)
-  {
-    patch.lfoTargets[i] = defaultLfoTargets[i];
-  }
+  memcpy(patch.lfoTargets, defaultLfoTargets, sizeof(patch.lfoTargets));
 }
 
 void patchSlotName(char *buf, size_t len, int slot)
@@ -84,6 +81,26 @@ int controlFromName(const char *name)
     }
   }
   return -1;
+}
+
+// Each LFO's prefix for its target keys: "lfo.target1" for LFO 1, which keeps the key from when
+// there was only one LFO, and "lfo2.target1" for LFO 2.
+const char *const lfoPatchKeys[NUM_LFOS] = {"lfo", "lfo2"};
+
+// Whether key is one of the LFOs' target keys, and if so, whose and which.
+bool lfoTargetFromKey(const char *key, int *lfo, int *slot)
+{
+  for (int i = 0; i < NUM_LFOS; ++i)
+  {
+    const size_t prefixLength = strlen(lfoPatchKeys[i]);
+    if (strncmp(key, lfoPatchKeys[i], prefixLength) == 0 && strncmp(key + prefixLength, ".target", 7) == 0)
+    {
+      *lfo = i;
+      *slot = atoi(key + prefixLength + 7) - 1;
+      return *slot >= 0 && *slot < NUM_LFO_TARGETS;
+    }
+  }
+  return false;
 }
 
 bool savePatch(const char *name, const Patch &patch)
@@ -125,9 +142,12 @@ bool savePatch(const char *name, const Patch &patch)
   {
     file.printf("knob.%s=%s\n", controlNames[i], paramDefs[patch.controlParam[i]].key);
   }
-  for (int i = 0; i < NUM_LFO_TARGETS; ++i)
+  for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
   {
-    file.printf("lfo.target%d=%s\n", i + 1, lfoDestDefs[patch.lfoTargets[i]].key);
+    for (int i = 0; i < NUM_LFO_TARGETS; ++i)
+    {
+      file.printf("%s.target%d=%s\n", lfoPatchKeys[lfo], i + 1, lfoDestDefs[patch.lfoTargets[lfo][i]].key);
+    }
   }
   file.close();
 
@@ -201,6 +221,8 @@ bool loadPatch(const char *name, Patch &patch)
     *equals = '\0';
     const char *key = line;
     const char *value = equals + 1;
+    int lfo = 0;
+    int slot = 0;
 
     if (strcmp(key, "version") == 0)
     {
@@ -217,14 +239,10 @@ bool loadPatch(const char *name, Patch &patch)
     {
       strlcpy(patch.wave, value, sizeof(patch.wave));
     }
-    else if (strncmp(key, "lfo.target", 10) == 0)
+    else if (lfoTargetFromKey(key, &lfo, &slot))
     {
       // "lfo.target1=cutoff"; anything unknown means none.
-      const int slot = atoi(key + 10) - 1;
-      if (slot >= 0 && slot < NUM_LFO_TARGETS)
-      {
-        patch.lfoTargets[slot] = lfoDestFromKey(value);
-      }
+      patch.lfoTargets[lfo][slot] = lfoDestFromKey(value);
     }
     else if (strncmp(key, "knob.", 5) == 0)
     {

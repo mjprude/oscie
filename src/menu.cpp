@@ -310,11 +310,12 @@ void openPatchesPage()
 }
 
 // --- LFO page ---
+// Both LFOs' targets, each LFO under its own heading. A target's list value is its LFO and slot
+// together, lfo * NUM_LFO_TARGETS + slot.
 
-char lfoTargetNames[NUM_LFO_TARGETS][12]; // "Target 1"
+char lfoPickTitle[16]; // "LFO 1 Target 2"
+int lfoPickLfo = 0;
 int lfoPickSlot = 0;
-
-void showLfoTargets(int selectSlot);
 
 // The rate in five characters at most, for the LFO summary: "2Hz", "2.5Hz", "12Hz", ".05Hz".
 void formatLfoSummaryRate(char *buf, size_t len, float hz)
@@ -339,21 +340,22 @@ void formatLfoSummaryRate(char *buf, size_t len, float hz)
   }
 }
 
-// Sets the target and closes the menu, with a summary of the LFO on the way out:
+// Sets the target and closes the menu, with a summary of its LFO on the way out:
 //    OSC2 PITCH
 //    RESONANCE
 //  ---- LFO1 ----
 //    30%  | 2Hz
 void onLfoPickTap(int dest)
 {
-  lfoTargets[lfoPickSlot] = dest;
+  int *targets = lfoTargets[lfoPickLfo];
+  targets[lfoPickSlot] = dest;
 
   // A line per target, leaving out None and a repeat.
   summaryTop[0] = '\0';
   for (int slot = 0; slot < NUM_LFO_TARGETS; ++slot)
   {
-    const int target = lfoTargets[slot];
-    if (target == LFO_DEST_NONE || (slot > 0 && target == lfoTargets[0]))
+    const int target = targets[slot];
+    if (target == LFO_DEST_NONE || (slot > 0 && target == targets[0]))
     {
       continue;
     }
@@ -372,22 +374,25 @@ void onLfoPickTap(int dest)
     *c = toupper(*c);
   }
 
-  strlcpy(summaryLabel, "LFO1", sizeof(summaryLabel));
+  snprintf(summaryLabel, sizeof(summaryLabel), "LFO%d", lfoPickLfo + 1);
   snprintf(summaryLeft, sizeof(summaryLeft), "%d%%",
-           static_cast<int>(lroundf(lfoDepthFromParam(paramValues[PARAM_LFO_AMOUNT]) * 100.0f)));
-  formatLfoSummaryRate(summaryRight, sizeof(summaryRight), lfoHzFromParam(paramValues[PARAM_LFO_RATE]));
+           static_cast<int>(lroundf(lfoDepthFromParam(paramValues[lfoAmountParams[lfoPickLfo]]) * 100.0f)));
+  formatLfoSummaryRate(summaryRight, sizeof(summaryRight),
+                       lfoHzFromParam(paramValues[lfoRateParams[lfoPickLfo]]));
   showSummary(MENU_SUMMARY_MS);
 }
 
-// Every destination, None first, opening on the slot's current one.
-void showLfoTargetPick(int slot)
+// Every destination, None first, opening on the target's current one.
+void showLfoTargetPick(int target)
 {
-  lfoPickSlot = slot;
-  beginList(lfoTargetNames[slot], onLfoPickTap);
+  lfoPickLfo = target / NUM_LFO_TARGETS;
+  lfoPickSlot = target % NUM_LFO_TARGETS;
+  snprintf(lfoPickTitle, sizeof(lfoPickTitle), "LFO %d Target %d", lfoPickLfo + 1, lfoPickSlot + 1);
+  beginList(lfoPickTitle, onLfoPickTap);
   for (int dest = 0; dest < NUM_LFO_DESTS; ++dest)
   {
     const int item = addListItem(lfoDestDefs[dest].name, dest);
-    if (dest == lfoTargets[slot])
+    if (dest == lfoTargets[lfoPickLfo][lfoPickSlot])
     {
       listSelected = item;
     }
@@ -395,39 +400,38 @@ void showLfoTargetPick(int slot)
   showList();
 }
 
-void onLfoTargetTap(int slot)
+void onLfoTargetTap(int target)
 {
-  if (slot == LIST_BACK)
+  if (target == LIST_BACK)
   {
     closeMenu();
   }
   else
   {
-    showLfoTargetPick(slot);
+    showLfoTargetPick(target);
   }
 }
 
-// Each target's destination under its own heading, then Back.
-void showLfoTargets(int selectSlot)
+// Each LFO's targets under its own heading, then Back, opening on the first.
+void openLfoPage()
 {
+  static char headings[NUM_LFOS][8]; // "LFO 1"
   beginList("LFO", onLfoTargetTap);
-  for (int slot = 0; slot < NUM_LFO_TARGETS; ++slot)
+  for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
   {
-    snprintf(lfoTargetNames[slot], sizeof(lfoTargetNames[slot]), "Target %d", slot + 1);
-    addListItem(lfoTargetNames[slot], LIST_BACK, true);
-    const int item = addListItem(lfoDestDefs[lfoTargets[slot]].name, slot);
-    if (slot == selectSlot)
+    snprintf(headings[lfo], sizeof(headings[lfo]), "LFO %d", lfo + 1);
+    addListItem(headings[lfo], LIST_BACK, true);
+    for (int slot = 0; slot < NUM_LFO_TARGETS; ++slot)
     {
-      listSelected = item;
+      const int item = addListItem(lfoDestDefs[lfoTargets[lfo][slot]].name, lfo * NUM_LFO_TARGETS + slot);
+      if (lfo == 0 && slot == 0)
+      {
+        listSelected = item;
+      }
     }
   }
   addListItem("Back", LIST_BACK);
   showList();
-}
-
-void openLfoPage()
-{
-  showLfoTargets(0);
 }
 
 // --- Settings page ---

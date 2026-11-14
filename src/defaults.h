@@ -35,10 +35,12 @@ constexpr float DEFAULT_OSC2_LEVEL = 0.4f; // Osc Mix: 0 is all osc 1, 1 all osc
 constexpr float DEFAULT_OSC2_SEMITONES = 0.0f;
 constexpr float DEFAULT_DETUNE_CENTS = 3.0f;
 
-// LFO. A rate of 0 is off. It runs from the start, so turning up Amount does something as soon
-// as it has a target; it starts with none, so it changes nothing until it's given one.
-constexpr float DEFAULT_LFO_RATE_HZ = 1.0f;
-constexpr float DEFAULT_LFO_AMOUNT_PERCENT = 5.0f; // 5% on the cutoff is 0.15 octave
+// LFOs. A rate of 0 is off. They run from the start, so turning up Amount does something as soon
+// as an LFO has a target; they start with none, so they change nothing until they're given one.
+constexpr float DEFAULT_LFO1_RATE_HZ = 1.0f;
+constexpr float DEFAULT_LFO1_AMOUNT_PERCENT = 5.0f; // 5% on the cutoff is 0.15 octave
+constexpr float DEFAULT_LFO2_RATE_HZ = 1.0f;
+constexpr float DEFAULT_LFO2_AMOUNT_PERCENT = 5.0f;
 
 // Effects. A mix of 0 is off.
 constexpr float DEFAULT_REVERB_MIX = 0.0f; // 0-1
@@ -52,10 +54,14 @@ constexpr float DEFAULT_VOLUME_DB = -10.0f; // down to -VOLUME_RANGE_DB
 // What each knob drives, S1-S4 then P1-P4, until a patch says otherwise.
 constexpr int defaultControlParam[NUM_CONTROLS] = {
     PARAM_ATTACK, PARAM_DECAY, PARAM_RELEASE, PARAM_OCTAVE,
-    PARAM_CUTOFF, PARAM_RESONANCE, PARAM_REVERB, PARAM_LFO_RATE};
+    PARAM_CUTOFF, PARAM_RESONANCE, PARAM_REVERB, PARAM_LFO1_RATE};
 
-// Where the LFO goes: LFO_DEST_CUTOFF, LFO_DEST_PITCH and so on, or LFO_DEST_NONE.
-constexpr int defaultLfoTargets[NUM_LFO_TARGETS] = {LFO_DEST_NONE, LFO_DEST_NONE};
+// Where each LFO goes, LFO 1 then LFO 2: LFO_DEST_CUTOFF, LFO_DEST_PITCH and so on, or
+// LFO_DEST_NONE.
+constexpr int defaultLfoTargets[NUM_LFOS][NUM_LFO_TARGETS] = {
+    {LFO_DEST_NONE, LFO_DEST_NONE},
+    {LFO_DEST_NONE, LFO_DEST_NONE},
+};
 
 // --- Knob ranges ---
 // Linear from MIN to MAX unless it says otherwise.
@@ -131,10 +137,11 @@ constexpr int MIDI_VELOCITY = 100;
 
 // --- Encoder LED ---
 
-// The encoder's LED flashes at each peak of the LFO, while the LFO has a target. Settings turns it
-// on and off. The color is 0xRRGGBB, 0-255 each; 0x000100 is green at its dimmest.
+// The encoder's LED flashes at each peak of each LFO, while that LFO has a target, in its color.
+// Settings turns it on and off. Colors are 0xRRGGBB, 0-255 each; 0x000100 is green at its dimmest
+// and 0x000001 blue. When both flash at once, their colors add.
 constexpr bool DEFAULT_LFO_LED_ON = false;
-constexpr uint32_t LFO_LED_COLOR = 0x000100;
+constexpr uint32_t lfoLedColors[NUM_LFOS] = {0x000100, 0x000001};
 constexpr uint32_t LFO_LED_FLASH_MS = 30;
 
 // --- Knob feel ---

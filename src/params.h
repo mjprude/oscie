@@ -8,7 +8,8 @@ enum ParamSection
   SECTION_ENVELOPE,
   SECTION_FILTER,
   SECTION_OSCILLATORS,
-  SECTION_LFO,
+  SECTION_LFO1,
+  SECTION_LFO2,
   SECTION_EFFECTS,
   SECTION_OUTPUT,
   NUM_SECTIONS
@@ -39,8 +40,11 @@ enum Param
   PARAM_OSC2_TUNE,
   PARAM_DETUNE,
 
-  PARAM_LFO_RATE,
-  PARAM_LFO_AMOUNT,
+  PARAM_LFO1_RATE,
+  PARAM_LFO1_AMOUNT,
+
+  PARAM_LFO2_RATE,
+  PARAM_LFO2_AMOUNT,
 
   PARAM_REVERB,
   PARAM_DELAY_TIME,
@@ -82,7 +86,12 @@ extern const char *const controlNames[NUM_CONTROLS];
 // Which param each control drives. No two controls share a param.
 extern int controlParam[NUM_CONTROLS];
 
-// Where the LFO can go. Cutoff, the pitches and Amplitude are modulated at audio rate; Osc Mix and
+// Two LFOs, each with its own Rate and Amount params and its own targets.
+constexpr int NUM_LFOS = 2;
+constexpr int lfoRateParams[NUM_LFOS] = {PARAM_LFO1_RATE, PARAM_LFO2_RATE};
+constexpr int lfoAmountParams[NUM_LFOS] = {PARAM_LFO1_AMOUNT, PARAM_LFO2_AMOUNT};
+
+// Where an LFO can go. Cutoff, the pitches and Amplitude are modulated at audio rate; Osc Mix and
 // Resonance are nudged in software each loop, which is smooth enough for those at LFO rates.
 // How far full Amount takes each is in defaults.h.
 enum LfoDest
@@ -108,9 +117,10 @@ extern const LfoDestDef lfoDestDefs[NUM_LFO_DESTS];
 // LFO_DEST_NONE if the key isn't one.
 int lfoDestFromKey(const char *key);
 
-// The LFO's destinations (LfoDest), saved in patches.
+// Each LFO's destinations (LfoDest), saved in patches. Two targets on one destination add up, as
+// do both LFOs.
 constexpr int NUM_LFO_TARGETS = 2;
-extern int lfoTargets[NUM_LFO_TARGETS];
+extern int lfoTargets[NUM_LFOS][NUM_LFO_TARGETS];
 
 // The control other than exceptControl that drives param, or -1 if none does.
 int controlOwningParam(int param, int exceptControl);
@@ -132,7 +142,7 @@ float delayMsFromParam(float value);
 float delayMixFromParam(float value); // 0 when the delay is off
 float delayFeedbackFromParam(float value);
 float lfoHzFromParam(float value);     // 0 when the LFO is off
-// The LFO's depth, 0-1. Each destination scales it to its own range (see LfoDest).
+// An LFO's depth, 0-1. Each destination scales it to its own range (see LfoDest).
 float lfoDepthFromParam(float value);
 float detuneRatioFromParam(float value);
 float osc2LevelFromParam(float value); // the primary gets 1 minus this

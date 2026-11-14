@@ -42,15 +42,15 @@ void controlsBegin()
   }
 }
 
-void setEncoderLed(bool on)
+void setEncoderLed(uint32_t color)
 {
-  static bool lit = false; // the board starts with it off
-  if (!encoderReady || on == lit)
+  static uint32_t shown = 0; // the board starts with it off
+  if (!encoderReady || color == shown)
   {
     return;
   }
-  lit = on;
-  encoderLed.setPixelColor(0, on ? LFO_LED_COLOR : 0);
+  shown = color;
+  encoderLed.setPixelColor(0, color);
   encoderLed.show();
 }
 
