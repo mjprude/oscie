@@ -34,6 +34,7 @@ constexpr float DEFAULT_OCTAVE = 0.0f;     // octaves up or down
 constexpr float DEFAULT_OSC2_LEVEL = 0.4f; // Osc Mix: 0 is all osc 1, 1 all osc 2
 constexpr float DEFAULT_OSC2_SEMITONES = 0.0f;
 constexpr float DEFAULT_DETUNE_CENTS = 3.0f;
+constexpr float DEFAULT_PULSE_WIDTH_PERCENT = 50.0f; // Square's duty cycle: 50 is a true square
 
 // LFOs. A rate of 0 is off. They run from the start, so turning up Amount does something as soon
 // as an LFO has a target; they start with none, so they change nothing until they're given one.
@@ -49,7 +50,8 @@ constexpr float DEFAULT_DELAY_TIME_MS = 300.0f;
 constexpr float DEFAULT_DELAY_MIX = 0.0f; // 0-1
 constexpr float DEFAULT_DELAY_FEEDBACK_PERCENT = 40.0f;
 
-// Output. Not saved in patches: it belongs to the instrument, not the sound.
+// Output. Pan is part of the sound and saved in patches; Volume belongs to the instrument and isn't.
+constexpr float DEFAULT_PAN = 0.0f;         // -1 hard left, 0 center, 1 hard right
 constexpr float DEFAULT_VOLUME_DB = -10.0f; // down to -VOLUME_RANGE_DB
 
 // What each knob drives, S1-S4 then P1-P4, until a patch says otherwise.
@@ -85,16 +87,21 @@ constexpr float FILTER_ENV_OCTAVES = 6.0f;
 
 constexpr float OCTAVE_RANGE = 2.0f;       // octaves either way
 constexpr float DETUNE_MAX_CENTS = 100.0f; // from 0
+// Square's pulse width. It stops short of 0 and 100%, where the oscillator goes silent.
+constexpr float PULSE_WIDTH_MIN_PERCENT = 5.0f;
+constexpr float PULSE_WIDTH_MAX_PERCENT = 95.0f;
 
 // Exponential, so equal turns of the knob multiply the rate by the same amount. The very bottom
 // of the knob is off.
 constexpr float LFO_MIN_HZ = 0.05f;
 constexpr float LFO_MAX_HZ = 80.0f;
 // What full LFO Amount does to each destination: Cutoff and the pitches swing this many octaves
-// either way. Amplitude goes from silent to full, and Osc Mix and Resonance across their whole
-// range, so they have no setting here.
+// either way, and PWM swings the pulse width this much either way (0.45 is 45%; past 0 or 100% it
+// goes silent for a moment). Amplitude goes from silent to full, and Osc Mix, Resonance and Pan
+// across their whole range, so they have no setting here.
 constexpr float LFO_CUTOFF_OCTAVES = 3.0f;
 constexpr float LFO_PITCH_OCTAVES = 1.0f;
+constexpr float LFO_PWM_DEPTH = 0.45f;
 
 // Exponential, so short delays get as much of the knob as long ones. AudioMemory in synthBegin()
 // has room for DELAY_MAX_MS; raising it means raising that too (about 345 blocks per second).
@@ -158,3 +165,6 @@ constexpr uint32_t CONTROL_SETTLE_MS = 1000;
 // A knob that needs pickup takes over its param once it gets this close to the param's value, or
 // crosses it.
 constexpr float PICKUP_WINDOW = 0.02f;
+// How far either side of the middle of its travel the Pan knob stays at center, as a fraction of
+// the travel.
+constexpr float PAN_CENTER_DETENT = 0.03f;

@@ -39,6 +39,7 @@ enum Param
   PARAM_OSC_MIX,
   PARAM_OSC2_TUNE,
   PARAM_DETUNE,
+  PARAM_PULSE_WIDTH,
 
   PARAM_LFO1_RATE,
   PARAM_LFO1_AMOUNT,
@@ -52,6 +53,7 @@ enum Param
   PARAM_DELAY_MIX,
   PARAM_DELAY_FEEDBACK,
 
+  PARAM_PAN,
   PARAM_VOLUME,
   NUM_PARAMS
 };
@@ -104,6 +106,8 @@ enum LfoDest
   LFO_DEST_AMPLITUDE,
   LFO_DEST_OSC_MIX,
   LFO_DEST_RESONANCE,
+  LFO_DEST_PULSE_WIDTH, // only Square has a width to change
+  LFO_DEST_PAN,
   NUM_LFO_DESTS
 };
 
@@ -148,6 +152,8 @@ float lfoHzFromParam(float value);     // 0 when the LFO is off
 float lfoDepthFromParam(float value);
 float detuneRatioFromParam(float value);
 float osc2LevelFromParam(float value); // the primary gets 1 minus this
+float pulseWidthPercentFromParam(float value);
+float panFromParam(float value); // -1 hard left, 0 center, 1 hard right
 // Semitones either way: an octave and a fifth. Not in defaults.h, since intervalNames in
 // params.cpp needs a name for every step.
 constexpr int OSC2_TUNE_RANGE = 19;

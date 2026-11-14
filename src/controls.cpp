@@ -162,13 +162,27 @@ void allControlsNeedPickup()
   }
 }
 
+// Where a knob at reading puts its param. Pan has a dead zone around the middle, so center is easy
+// to find; the rest of the travel stretches to meet it, so the edges of the zone don't jump.
+float paramFromReading(int param, float reading)
+{
+  if (param != PARAM_PAN)
+  {
+    return reading;
+  }
+  const float offset = reading - 0.5f;
+  const float outside = max(0.0f, fabsf(offset) - PAN_CENTER_DETENT) / (0.5f - PAN_CENTER_DETENT);
+  return 0.5f + copysignf(0.5f * outside, offset);
+}
+
 void updateParamFromControl(int control, float reading)
 {
   const int param = controlParam[control];
+  reading = paramFromReading(param, reading);
   if (!controlPickedUp[control])
   {
     const float target = paramValues[param];
-    const bool crossed = (controlLastReading[control] - target) * (reading - target) <= 0.0f;
+    const bool crossed = (paramFromReading(param, controlLastReading[control]) - target) * (reading - target) <= 0.0f;
     if (!crossed && fabsf(reading - target) > PICKUP_WINDOW)
     {
       return;
@@ -201,5 +215,6 @@ int pickupHint(const ControlsInput &input)
   {
     return 0;
   }
-  return paramValues[controlParam[control]] > input.readings[control] ? 1 : -1;
+  const int param = controlParam[control];
+  return paramValues[param] > paramFromReading(param, input.readings[control]) ? 1 : -1;
 }

@@ -6,6 +6,61 @@
 #include "defaults.h"
 #include "params.h"
 
+// Pans a mono input to two outputs, left and right, like a balance: centered, both are at full,
+// and panning turns the far side down. A mixer's gain jumps straight to a new value, which clicks
+// when it moves much between blocks; this ramps to each new position across the next block.
+class AudioEffectPan : public AudioStream
+{
+public:
+  AudioEffectPan() : AudioStream(1, inputQueueArray) {}
+
+  // -1 hard left, 0 center, 1 hard right.
+  void pan(float position)
+  {
+    target = constrain(position, -1.0f, 1.0f);
+  }
+
+  virtual void update()
+  {
+    const float from = current;
+    const float to = target;
+    current = to;
+
+    audio_block_t *in = receiveReadOnly(0);
+    if (!in)
+    {
+      return;
+    }
+    audio_block_t *left = allocate();
+    audio_block_t *right = allocate();
+    if (left && right)
+    {
+      for (int i = 0; i < AUDIO_BLOCK_SAMPLES; ++i)
+      {
+        const float position = from + (to - from) * (i + 1) / AUDIO_BLOCK_SAMPLES;
+        left->data[i] = static_cast<int16_t>(in->data[i] * min(1.0f, 1.0f - position));
+        right->data[i] = static_cast<int16_t>(in->data[i] * min(1.0f, 1.0f + position));
+      }
+      transmit(left, 0);
+      transmit(right, 1);
+    }
+    if (left)
+    {
+      release(left);
+    }
+    if (right)
+    {
+      release(right);
+    }
+    release(in);
+  }
+
+private:
+  audio_block_t *inputQueueArray[1];
+  volatile float target = 0.0f; // set from the loop, read in the audio interrupt
+  float current = 0.0f;
+};
+
 // clang-format off: the Audio System Design Tool only reads "//xy=" with no space
 // GUItool: begin automatically generated code
 AudioSynthWaveformModulated waveform1; //xy=100,90
@@ -15,7 +70,7 @@ AudioSynthWaveformModulated waveform4; //xy=100,420
 AudioSynthWaveformModulated waveform5; //xy=100,530
 AudioSynthWaveformModulated waveform6; //xy=100,640
 // waveform1-6 and detune1-6 are each voice's two oscillators. Their input 0 takes the LFOs, through
-// lfoToOsc1 and lfoToOsc2, for pitch modulation.
+// lfoToOsc1 and lfoToOsc2, for pitch modulation, and input 1 takes pwmMod1 or pwmMod2, the pulse width.
 AudioSynthWaveformModulated detune1; //xy=100,125
 AudioSynthWaveformModulated detune2; //xy=100,235
 AudioSynthWaveformModulated detune3; //xy=100,345
@@ -34,8 +89,13 @@ AudioSynthWaveform lfo1; //xy=280,30
 AudioSynthWaveform lfo2; //xy=280,60
 AudioMixer4 lfoToOsc1; //xy=440,0
 AudioMixer4 lfoToOsc2; //xy=440,40
-// A steady 1, shaped by the filter envelopes and offsetting the tremolo.
+// A steady 1, shaped by the filter envelopes and offsetting the tremolo and the pulse width.
 AudioSynthWaveformDc constantOne; //xy=100,30
+// Each oscillator's pulse width, which only Square uses: -1 is 0%, 0 is 50%, 1 is 100%. pwmMod1
+// is osc 1's, pwmMod2 osc 2's, which the LFOs swing the opposite way.
+// ch0 constantOne (the Pulse Width param), ch1 LFO 1, ch2 LFO 2.
+AudioMixer4 pwmMod1; //xy=280,0
+AudioMixer4 pwmMod2; //xy=280,15
 // Each voice's filter, with its own envelope. The envelope shapes constantOne into a control
 // signal, which filterMod mixes with the LFOs into the filter's cutoff input.
 AudioEffectEnvelope filterEnv1; //xy=280,165
@@ -86,8 +146,11 @@ AudioEffectDelay delayLine; //xy=1700,500
 AudioEffectFade delayFade0; //xy=1850,500
 AudioEffectFade delayFade1; //xy=1850,560
 AudioMixer4 delayTaps; //xy=2020,700
-// outMixLeft and outMixRight, a side each: ch0 dry, ch1 reverb, ch2 delay. Dry and the delay are
-// the same on both sides; the reverb differs.
+// The dry sound and the delay are mixed in pannedMix (ch0 dry, ch1 delay) and panned together;
+// the reverb stays spread across both sides. outMixLeft and outMixRight, a side each: ch0 the
+// panned dry and delay, ch1 the reverb.
+AudioMixer4 pannedMix; //xy=1700,450
+AudioEffectPan panner; //xy=1850,450
 AudioMixer4 outMixLeft; //xy=1850,400
 AudioMixer4 outMixRight; //xy=1850,470
 AudioOutputI2S i2s1; //xy=2020,380
@@ -171,6 +234,24 @@ AudioConnection patchCordLfo2Mod3(lfo2, 0, filterMod3, 2);
 AudioConnection patchCordLfo2Mod4(lfo2, 0, filterMod4, 2);
 AudioConnection patchCordLfo2Mod5(lfo2, 0, filterMod5, 2);
 AudioConnection patchCordLfo2Mod6(lfo2, 0, filterMod6, 2);
+AudioConnection patchCordPwmDc1(constantOne, 0, pwmMod1, 0);
+AudioConnection patchCordPwmLfo1To1(lfo1, 0, pwmMod1, 1);
+AudioConnection patchCordPwmLfo2To1(lfo2, 0, pwmMod1, 2);
+AudioConnection patchCordPwmDc2(constantOne, 0, pwmMod2, 0);
+AudioConnection patchCordPwmLfo1To2(lfo1, 0, pwmMod2, 1);
+AudioConnection patchCordPwmLfo2To2(lfo2, 0, pwmMod2, 2);
+AudioConnection patchCordPwmOsc1(pwmMod1, 0, waveform1, 1);
+AudioConnection patchCordPwmOsc2(pwmMod1, 0, waveform2, 1);
+AudioConnection patchCordPwmOsc3(pwmMod1, 0, waveform3, 1);
+AudioConnection patchCordPwmOsc4(pwmMod1, 0, waveform4, 1);
+AudioConnection patchCordPwmOsc5(pwmMod1, 0, waveform5, 1);
+AudioConnection patchCordPwmOsc6(pwmMod1, 0, waveform6, 1);
+AudioConnection patchCordPwmDetune1(pwmMod2, 0, detune1, 1);
+AudioConnection patchCordPwmDetune2(pwmMod2, 0, detune2, 1);
+AudioConnection patchCordPwmDetune3(pwmMod2, 0, detune3, 1);
+AudioConnection patchCordPwmDetune4(pwmMod2, 0, detune4, 1);
+AudioConnection patchCordPwmDetune5(pwmMod2, 0, detune5, 1);
+AudioConnection patchCordPwmDetune6(pwmMod2, 0, detune6, 1);
 AudioConnection patchCordTremoloDc(constantOne, 0, tremoloMod, 0);
 AudioConnection patchCordTremoloLfo1(lfo1, 0, tremoloMod, 1);
 AudioConnection patchCordTremoloLfo2(lfo2, 0, tremoloMod, 2);
@@ -180,8 +261,10 @@ AudioConnection patchCordTremolo(tremolo, 0, amp1, 0);
 AudioConnection patchCord25(amp1, reverbSend);
 AudioConnection patchCordReverbInLeft(reverbSend, 0, plateReverb, 0);
 AudioConnection patchCordReverbInRight(reverbSend, 0, plateReverb, 1);
-AudioConnection patchCordDryLeft(amp1, 0, outMixLeft, 0);
-AudioConnection patchCordDryRight(amp1, 0, outMixRight, 0);
+AudioConnection patchCordDry(amp1, 0, pannedMix, 0);
+AudioConnection patchCordPanner(pannedMix, 0, panner, 0);
+AudioConnection patchCordPannedLeft(panner, 0, outMixLeft, 0);
+AudioConnection patchCordPannedRight(panner, 1, outMixRight, 0);
 AudioConnection patchCordReverbLeft(plateReverb, 0, outMixLeft, 1);
 AudioConnection patchCordReverbRight(plateReverb, 1, outMixRight, 1);
 AudioConnection patchCordDelayIn(amp1, 0, delayFeedback, 0);
@@ -193,8 +276,7 @@ AudioConnection patchCordDelayFade0(delayFade0, 0, delayTaps, 0);
 AudioConnection patchCordDelayFade1(delayFade1, 0, delayTaps, 1);
 AudioConnection patchCordDelayTone(delayTaps, 0, delayTone, 0);
 AudioConnection patchCordDelayRepeat(delayTone, 0, delayFeedback, 1);
-AudioConnection patchCordDelayOutLeft(delayTaps, 0, outMixLeft, 2);
-AudioConnection patchCordDelayOutRight(delayTaps, 0, outMixRight, 2);
+AudioConnection patchCordDelayOut(delayTaps, 0, pannedMix, 1);
 AudioConnection patchCord30(outMixLeft, 0, i2s1, 0);
 AudioConnection patchCord31(outMixRight, 0, i2s1, 1);
 AudioConnection patchCord32(outMixLeft, 0, usb1, 0);
@@ -226,7 +308,7 @@ struct WaveShape
 };
 
 const WaveShape waveShapes[] = {
-    {"Square", WAVEFORM_SQUARE},
+    {"Square", WAVEFORM_PULSE}, // a pulse, so its width can move; at 50% it's a square
     {"Saw", WAVEFORM_SAWTOOTH},
     {"Tri", WAVEFORM_TRIANGLE},
     {"Sine", WAVEFORM_SINE},
@@ -557,6 +639,9 @@ void synthBegin()
   reverbSend.gain(0.0f);
   // The plate reverb starts bypassed, passing its input straight through, so it's switched on here.
   // It puts out only its reverb unless told otherwise, as a send effect should.
+  // Bypassed, the reverb skips its processing and puts out silence: while Reverb Mix is at 0, it
+  // costs nothing.
+  plateReverb.bypass_setMode(BYPASS_MODE_OFF);
   plateReverb.bypass_set(false);
   if (!plateReverb.isInitialized())
   {
@@ -640,9 +725,23 @@ void synthUpdate()
   {
     soundValues[PARAM_OSC_MIX] += 0.5f * lfoDepth[lfo][LFO_DEST_OSC_MIX] * lfoValue[lfo];
     soundValues[PARAM_RESONANCE] += 0.5f * lfoDepth[lfo][LFO_DEST_RESONANCE] * lfoValue[lfo];
+    soundValues[PARAM_PAN] += 0.5f * lfoDepth[lfo][LFO_DEST_PAN] * lfoValue[lfo];
   }
   soundValues[PARAM_OSC_MIX] = constrain(soundValues[PARAM_OSC_MIX], 0.0f, 1.0f);
   soundValues[PARAM_RESONANCE] = constrain(soundValues[PARAM_RESONANCE], 0.0f, 1.0f);
+  soundValues[PARAM_PAN] = constrain(soundValues[PARAM_PAN], 0.0f, 1.0f);
+
+  // The pulse width, as the oscillators' shape input reads it: the param as a steady offset, and
+  // each LFO swinging it up to LFO_PWM_DEPTH either way: osc 1 one way, osc 2 the other.
+  const float pulseWidth = pulseWidthPercentFromParam(soundValues[PARAM_PULSE_WIDTH]) / 50.0f - 1.0f;
+  pwmMod1.gain(0, pulseWidth);
+  pwmMod2.gain(0, pulseWidth);
+  for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
+  {
+    const float depth = 2.0f * LFO_PWM_DEPTH * lfoDepth[lfo][LFO_DEST_PULSE_WIDTH];
+    pwmMod1.gain(1 + lfo, depth);
+    pwmMod2.gain(1 + lfo, -depth);
+  }
 
   float cutoff = cutoffHzFromParam(soundValues[PARAM_CUTOFF]);
   float resonance = resonanceFromParam(soundValues[PARAM_RESONANCE]);
@@ -679,14 +778,17 @@ void synthUpdate()
     lastRoom = room;
   }
   reverbSend.gain(reverbMix > 0.0f ? REVERB_SEND_GAIN : 0.0f);
+  if (plateReverb.bypass_get() != (reverbMix <= 0.0f))
+  {
+    plateReverb.bypass_set(reverbMix <= 0.0f);
+  }
   // Each effect pulls the dry level down a little as it comes up, as the reverb always has.
   const float delayMix = delayMixFromParam(soundValues[PARAM_DELAY_MIX]);
-  for (AudioMixer4 *mix : {&outMixLeft, &outMixRight})
-  {
-    mix->gain(0, (1.0f - 0.5f * reverbMix) * (1.0f - 0.5f * delayMix));
-    mix->gain(1, reverbMix);
-    mix->gain(2, delayMix);
-  }
+  pannedMix.gain(0, (1.0f - 0.5f * reverbMix) * (1.0f - 0.5f * delayMix));
+  pannedMix.gain(1, delayMix);
+  panner.pan(panFromParam(soundValues[PARAM_PAN]));
+  outMixLeft.gain(1, reverbMix);
+  outMixRight.gain(1, reverbMix);
 
   updateDelayTime(delayMsFromParam(soundValues[PARAM_DELAY_TIME]));
   delayFeedback.gain(1, 0.5f * delayFeedbackFromParam(soundValues[PARAM_DELAY_FEEDBACK])); // see buildDelayLimiter()

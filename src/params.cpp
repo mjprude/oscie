@@ -17,6 +17,8 @@ const LfoDestDef lfoDestDefs[NUM_LFO_DESTS] = {
     {"Amplitude", "amplitude"},
     {"Osc Mix", "osc_mix"},
     {"Resonance", "resonance"},
+    {"PWM", "pulse_width"},
+    {"Pan", "pan"},
 };
 
 int lfoTargets[NUM_LFOS][NUM_LFO_TARGETS] = {};
@@ -417,6 +419,45 @@ void formatReverbRoom(char *buf, size_t len, float value)
   formatValue(buf, len, reverbRoomFromParam(value) * 100.0f, 0, "%");
 }
 
+float pulseWidthPercentFromParam(float value)
+{
+  return PULSE_WIDTH_MIN_PERCENT + value * (PULSE_WIDTH_MAX_PERCENT - PULSE_WIDTH_MIN_PERCENT);
+}
+
+float paramFromPulseWidthPercent(float percent)
+{
+  return (percent - PULSE_WIDTH_MIN_PERCENT) / (PULSE_WIDTH_MAX_PERCENT - PULSE_WIDTH_MIN_PERCENT);
+}
+
+void formatPulseWidth(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, pulseWidthPercentFromParam(value), 0, "%");
+}
+
+float panFromParam(float value)
+{
+  return value * 2.0f - 1.0f;
+}
+
+float paramFromPan(float pan)
+{
+  return (pan + 1.0f) / 2.0f;
+}
+
+// "C" in the middle, else which side and how far: "L40", "R100".
+void formatPan(char *buf, size_t len, float value)
+{
+  const int percent = static_cast<int>(lroundf(panFromParam(value) * 100.0f));
+  if (percent == 0)
+  {
+    snprintf(buf, len, "C");
+  }
+  else
+  {
+    snprintf(buf, len, "%c%d", percent < 0 ? 'L' : 'R', abs(percent));
+  }
+}
+
 // Volume isn't in patches, so it has no units otherwise; this is just for its default.
 float paramFromVolumeDb(float db)
 {
@@ -460,6 +501,9 @@ const ParamDef paramDefs[NUM_PARAMS] = {
      osc2SemitonesFloatFromParam, paramFromOsc2Semitones, formatOsc2Tune},
     {"Detune", "Det", "DETUNE", "OSC\nDETUNE", "detune", SECTION_OSCILLATORS, paramFromDetuneCents(DEFAULT_DETUNE_CENTS),
      detuneCentsFromParam, paramFromDetuneCents, formatDetune},
+    {"Pulse Wdth", "PWd", "PULSE-WID", "PULSE\nWIDTH", "pulse_width", SECTION_OSCILLATORS,
+     paramFromPulseWidthPercent(DEFAULT_PULSE_WIDTH_PERCENT), pulseWidthPercentFromParam, paramFromPulseWidthPercent,
+     formatPulseWidth},
 
     // LFO 1 keeps the keys from when there was only one LFO. Amount's is a new key since it changed
     // from octaves to percent.
@@ -484,6 +528,8 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Delay Fdbk", "DlF", "DELAY-FDBK", "DELAY\nFDBK", "delay_feedback", SECTION_EFFECTS, paramFromDelayFeedbackPercent(DEFAULT_DELAY_FEEDBACK_PERCENT),
      delayFeedbackPercentFromParam, paramFromDelayFeedbackPercent, formatDelayFeedback},
 
+    {"Pan", "Pan", "PAN", "OUTPUT\nPAN", "pan", SECTION_OUTPUT, paramFromPan(DEFAULT_PAN), panFromParam, paramFromPan,
+     formatPan},
     // Not saved in patches, so it needs no unit conversion.
     {"Volume", "Vol", "VOLUME", "OUTPUT\nVOLUME", "volume", SECTION_OUTPUT, paramFromVolumeDb(DEFAULT_VOLUME_DB),
      identity, identity, formatVolume, false},
