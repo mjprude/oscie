@@ -19,13 +19,6 @@ extern AudioRecordQueue scopeQueue;
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &PERIPHERAL_WIRE, OLED_RESET);
 bool screenReady = false;
 
-enum class ScreenMode
-{
-  Scope,
-  Layout,
-  Controls,
-};
-
 ScreenMode screenMode = ScreenMode::Scope;
 
 // Full-screen readout shown over the scope while a control is moving.
@@ -493,20 +486,17 @@ void setScreenMode(ScreenMode mode)
   screenMode = mode;
 }
 
-// The face, then the layout, then the controls list, then back to the face.
-void cycleScreenMode()
+void screenSetMode(ScreenMode mode)
 {
-  switch (screenMode)
+  setScreenMode(mode);
+  forceRedraw = true;
+}
+
+void screenShowFace()
+{
+  if (!screenTimed)
   {
-  case ScreenMode::Scope:
-    setScreenMode(ScreenMode::Layout);
-    break;
-  case ScreenMode::Layout:
-    setScreenMode(ScreenMode::Controls);
-    break;
-  case ScreenMode::Controls:
-    setScreenMode(ScreenMode::Scope);
-    break;
+    screenSetMode(ScreenMode::Scope);
   }
 }
 
@@ -675,27 +665,14 @@ bool screenBegin()
   return true;
 }
 
-void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const WaveReadout &wave,
-                  const MenuReadout &menu)
+void screenUpdate(int changedControl, int pickupHint, const WaveReadout &wave, const MenuReadout &menu)
 {
   if (!screenReady)
   {
     return;
   }
 
-  if (toggleMode)
-  {
-    // A tap on the timed layout skips ahead to the face, rather than on to the controls list.
-    if (screenTimed)
-    {
-      setScreenMode(ScreenMode::Scope);
-    }
-    else
-    {
-      cycleScreenMode();
-    }
-  }
-  else if (screenTimed && static_cast<int32_t>(millis() - timedUntilMs) >= 0)
+  if (screenTimed && static_cast<int32_t>(millis() - timedUntilMs) >= 0)
   {
     setScreenMode(ScreenMode::Scope);
     forceRedraw = true;
@@ -721,7 +698,7 @@ void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const Wav
     return;
   }
 
-  bool redraw = toggleMode || wasInMenu || forceRedraw;
+  bool redraw = wasInMenu || forceRedraw;
   wasInMenu = false;
   forceRedraw = false;
 

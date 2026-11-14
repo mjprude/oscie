@@ -81,11 +81,11 @@ void loop()
   pollMidi();
 
   const ControlsInput input = readControls();
-  const bool toggleScreen = updateMenu(input);
+  updateMenu(input);
 
-  // With no menu open, the encoder steps through the oscillator shape pairs.
+  // Holding the button down and turning steps through the oscillator shape pairs.
   bool waveChanged = false;
-  if (!menuIsOpen() && input.encoderDelta != 0)
+  if (menuEncoderChangesWave() && input.encoderDelta != 0)
   {
     synthStepWaveCombo(input.encoderDelta);
     waveChanged = true;
@@ -97,7 +97,7 @@ void loop()
   synthUpdate();
   showLfosOnEncoderLed();
 
-  screenUpdate(toggleScreen, waveChanged ? SCREEN_CONTROL_WAVE : input.changedControl, pickupHint(input),
+  screenUpdate(waveChanged ? SCREEN_CONTROL_WAVE : input.changedControl, pickupHint(input),
                synthWaveReadout(), menuReadout());
 
   bool keyDown[NUM_KEYS] = {};

@@ -48,16 +48,27 @@ struct MenuReadout
 constexpr int SCREEN_CONTROL_NONE = -1;
 constexpr int SCREEN_CONTROL_WAVE = 8;
 
+// What the screen shows when no menu is up: the face (with the scope), the layout (each knob's
+// param, placed like the panel), or the controls list (every knob's value).
+enum class ScreenMode
+{
+  Scope,
+  Layout,
+  Controls,
+};
+
 // Initializes the OLED and starts the scope. Returns false if the OLED didn't respond.
 bool screenBegin();
 
-// Switches to the layout for ms, then back to the face. A tap before then goes straight to the
-// face.
+void screenSetMode(ScreenMode mode);
+
+// Back to the face, unless the timed layout is up, which goes back to the face itself.
+void screenShowFace();
+
+// Switches to the layout for ms, then back to the face. Setting a mode before then cuts it short.
 void screenShowLayoutFor(uint32_t ms);
 
-// Call every loop. toggleMode steps from the face (scope) to the layout (each knob's param, placed
-// like the panel), to the controls list, and back to the face.
+// Call every loop.
 // pickupHint is which way changedControl has to move to reach its param's value: 1 up, -1 down,
 // 0 if it's already driving the param. While menu.active, the menu takes over in either mode.
-void screenUpdate(bool toggleMode, int changedControl, int pickupHint, const WaveReadout &wave,
-                  const MenuReadout &menu);
+void screenUpdate(int changedControl, int pickupHint, const WaveReadout &wave, const MenuReadout &menu);

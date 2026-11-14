@@ -5,19 +5,23 @@
 #include "controls.h"
 #include "screen.h"
 
-// The encoder button's menus.
-// A tap steps the screen along. Holding the button and moving a knob assigns that knob: turn the
-// encoder to choose its param and tap to confirm. Holding the button and turning the encoder picks
-// a menu page (LFO, Patches, Settings, Stats), which opens on release. On Patches, tapping a saved slot loads it,
-// tapping an empty one saves there, and a long press on a saved one offers to overwrite it. On LFO,
-// picking a target closes the menu with a summary of the LFO. On Settings, tapping a setting
-// changes it. Stats shows CPU and memory use until a tap, staying up while knobs move. Menus close after 30s without input, or
-// when a knob moves (other than the one being assigned).
+// The encoder button's menus, and which screen is up.
+// Turning the encoder steps around the stops: the face, the layout, LFO, Patches, Settings, the
+// values, Stats, and back to the face. LFO, Patches and Settings show their name, and a tap opens
+// them; in a list, Back returns to the name. A tap on Stats resets its peaks.
+// Holding the button and turning steps the oscillators' shapes. Holding it and moving a knob
+// assigns that knob: turn the encoder to choose its param and tap to confirm. Holding it and
+// letting go without either goes back to the face, and so does a long press in a list (except on
+// a saved patch, where it offers to overwrite it).
+// On Patches, tapping a saved slot loads it and tapping an empty one saves there. On LFO, picking
+// a target shows a summary of the LFO. On Settings, tapping a setting changes it.
+// Lists close after 30s without input and a page's name after 5s; those, the messages after a
+// pick, and moving a knob (other than the one being assigned) all go back to the face.
 
-// Returns true if the button was tapped outside the menus, to toggle the screen.
-bool updateMenu(const ControlsInput &input);
+void updateMenu(const ControlsInput &input);
 
-bool menuIsOpen();
+// Whether the encoder is stepping the oscillators' shapes: the button is held and it's been turned.
+bool menuEncoderChangesWave();
 
 // While a knob is being picked or assigned, it doesn't drive its param.
 bool menuLetsControlDrive(int control);

@@ -8,21 +8,26 @@
 
 enum class MenuState
 {
-  Idle,
+  Idle,         // at a stop that only switches the screen: the face, layout or values
+  Title,        // at a page's stop, showing its name until a tap opens it
+  Stats,        // at the Stats stop: CPU and memory, kept up to date
   Holding,      // button down, waiting for a knob to move, the encoder to turn, or a release
-  ChoosingPage, // button down and encoder turned: choosing a page to open on release
+  ChangingWave, // button down and encoder turned: stepping the oscillators' shapes until release
   List,         // a list screen: turn to choose, tap to act
-  Message,      // a result, briefly, then back to Idle
-  Stats,        // CPU and memory, kept up to date until a tap
+  Message,      // a result, briefly, then back to the face
 };
 
 constexpr uint32_t MENU_HOLD_MS = 300;      // a press longer than this is a hold, not a tap
+constexpr uint32_t MENU_HOLD_HELP_MS = 1000; // a hold this long shows what it can do
 constexpr uint32_t MENU_TIMEOUT_MS = 30000; // menus close after this long without input
+constexpr uint32_t MENU_TITLE_TIMEOUT_MS = 5000; // a page's title, which a stray turn can reach
 constexpr uint32_t MENU_MESSAGE_MS = 1000;
 constexpr uint32_t MENU_SUMMARY_MS = 2000; // a message with more to read
 constexpr uint32_t MENU_LONG_PRESS_MS = 600; // holding this long on a list item is a long press
 
 MenuState menuState = MenuState::Idle;
+int menuStop = 0; // where turning has got to around the stops (see menuStops), 0 the face
+bool holdHelpShown = false; // whether Holding has gone on long enough to show its help
 uint32_t menuChangedMs = 0; // when the button went down (Holding), or the last input
 uint32_t menuRevision = 0;  // bumped whenever what the menu shows changes, so the screen redraws
 
@@ -138,22 +143,33 @@ void showSummary(uint32_t ms)
   setMenuState(MenuState::Message);
 }
 
-void closeMenu()
+// After assigning, the knob being assigned picks up its new param.
+void releaseHeldControl()
 {
   if (listHeldControl >= 0)
   {
     controlNeedsPickup(listHeldControl);
     listHeldControl = -1;
   }
-  setMenuState(MenuState::Idle);
 }
+
+void closeMenu()
+{
+  releaseHeldControl();
+  menuStop = 0;
+  setMenuState(MenuState::Idle);
+  screenShowFace();
+}
+
+// Back to the stop the menu was opened from; defined with the stops.
+void returnToStop();
 
 // --- Assigning a knob ---
 
 void onAssignTap(int param)
 {
   controlParam[listHeldControl] = param;
-  closeMenu();
+  returnToStop();
 }
 
 // Every param the knob can take (not ones another knob drives), under section headings, opening
@@ -254,7 +270,7 @@ void onPatchTap(int slot)
 {
   if (slot == LIST_BACK)
   {
-    closeMenu();
+    returnToStop();
   }
   else if (patchSlotSaved[slot])
   {
@@ -266,7 +282,7 @@ void onPatchTap(int slot)
   }
 }
 
-// On a saved slot, offers to overwrite it; anywhere else, the same as a tap.
+// On a saved slot, offers to overwrite it; anywhere else, goes back to the face like any long press.
 void onPatchLongPress(int slot)
 {
   if (slot != LIST_BACK && patchSlotSaved[slot])
@@ -275,7 +291,7 @@ void onPatchLongPress(int slot)
   }
   else
   {
-    onPatchTap(slot);
+    closeMenu();
   }
 }
 
@@ -408,7 +424,7 @@ void onLfoTargetTap(int target)
 {
   if (target == LIST_BACK)
   {
-    closeMenu();
+    returnToStop();
   }
   else
   {
@@ -454,7 +470,7 @@ void onSettingsTap(int setting)
 {
   if (setting == LIST_BACK)
   {
-    closeMenu();
+    returnToStop();
     return;
   }
   if (setting == SETTING_LFO_LED)
@@ -485,7 +501,7 @@ void openSettingsPage()
 
 // --- Stats page ---
 // How hard the audio code is working, refreshed every MENU_STATS_MS. It stays up while knobs move
-// and doesn't time out, so it can be watched while playing. Turning the encoder resets the peaks.
+// and doesn't time out, so it can be watched while playing. A tap resets the peaks.
 
 constexpr uint32_t MENU_STATS_MS = 500;
 constexpr int NUM_STATS_LINES = 6;
@@ -518,7 +534,7 @@ void refreshStats()
   snprintf(statsText[3], sizeof(statsText[3]), "Mem %d pk %d of %d", AudioMemoryUsage(), AudioMemoryUsageMax(),
            AUDIO_MEMORY_BLOCKS);
   snprintf(statsText[4], sizeof(statsText[4]), "Loop %lu/s", static_cast<unsigned long>(loopsPerSecond));
-  snprintf(statsText[5], sizeof(statsText[5]), "Turn: reset peaks");
+  snprintf(statsText[5], sizeof(statsText[5]), "Tap: reset peaks");
   ++menuRevision;
 }
 
@@ -528,49 +544,118 @@ void openStatsPage()
   setMenuState(MenuState::Stats);
 }
 
-// --- Pages ---
+// --- Stops ---
+// Turning the encoder steps around these, from the face back to the face. A stop with a name shows
+// it as a title, and a tap opens its page; one with only a page opens it as soon as it's reached;
+// the rest just switch the screen.
 
-struct MenuPage
+struct MenuStop
 {
   const char *name;
   void (*open)();
+  ScreenMode screen;
 };
 
-const MenuPage menuPages[] = {
-    {"LFO", openLfoPage},
-    {"Patches", openPatchesPage},
-    {"Settings", openSettingsPage},
-    {"Stats", openStatsPage},
+const MenuStop menuStops[] = {
+    {nullptr, nullptr, ScreenMode::Scope},
+    {nullptr, nullptr, ScreenMode::Layout},
+    {"LFO", openLfoPage, ScreenMode::Scope},
+    {"Patches", openPatchesPage, ScreenMode::Scope},
+    {"Settings", openSettingsPage, ScreenMode::Scope},
+    {nullptr, nullptr, ScreenMode::Controls},
+    {nullptr, openStatsPage, ScreenMode::Scope},
 };
 
-constexpr int NUM_MENU_PAGES = sizeof(menuPages) / sizeof(menuPages[0]);
-int menuPage = 0;
+constexpr int NUM_MENU_STOPS = sizeof(menuStops) / sizeof(menuStops[0]);
+
+void goToStop(int stop)
+{
+  menuStop = wrapIndex(stop, NUM_MENU_STOPS);
+  const MenuStop &target = menuStops[menuStop];
+  if (target.name)
+  {
+    setMenuState(MenuState::Title);
+  }
+  else if (target.open)
+  {
+    target.open();
+  }
+  else
+  {
+    setMenuState(MenuState::Idle);
+    screenSetMode(target.screen);
+  }
+}
+
+void returnToStop()
+{
+  releaseHeldControl();
+  goToStop(menuStop);
+}
+
+// A short press: opens a titled page, resets the peaks on Stats, and otherwise stays put (which
+// also cuts short the timed layout).
+void tapStop()
+{
+  const MenuStop &stop = menuStops[menuStop];
+  if (stop.name)
+  {
+    stop.open();
+    return;
+  }
+  if (stop.open == openStatsPage)
+  {
+    AudioProcessorUsageMaxReset();
+    AudioMemoryUsageMaxReset();
+  }
+  goToStop(menuStop);
+}
 
 // --- Input ---
 
-bool updateMenu(const ControlsInput &input)
+void updateMenu(const ControlsInput &input)
 {
   countLoop();
 
-  // Moving a knob leaves whatever menu is open, so its value shows on the screen underneath.
-  // While assigning, the knob being assigned doesn't count: it's held back from its param.
-  const bool menuOpen = menuState == MenuState::ChoosingPage || menuState == MenuState::List ||
+  // Moving a knob leaves whatever menu is open for the face, where its value shows. While
+  // assigning, the knob being assigned doesn't count: it's held back from its param.
+  const bool menuOpen = menuState == MenuState::Title || menuState == MenuState::List ||
                         menuState == MenuState::Message;
   if (menuOpen && input.changedControl != SCREEN_CONTROL_NONE && input.changedControl != listHeldControl)
   {
     closeMenu();
-    return false;
+    return;
   }
 
   const bool tapped = (input.button == ButtonEvent::Released);
   switch (menuState)
   {
   case MenuState::Idle:
+  case MenuState::Title:
+  case MenuState::Stats:
     if (input.button == ButtonEvent::Pressed)
     {
+      holdHelpShown = false;
       setMenuState(MenuState::Holding);
     }
-    return false;
+    else if (input.encoderDelta != 0)
+    {
+      goToStop(menuStop + input.encoderDelta);
+    }
+    else if (menuState == MenuState::Title && millis() - menuChangedMs >= MENU_TITLE_TIMEOUT_MS)
+    {
+      closeMenu();
+    }
+    else if (menuState == MenuState::Stats)
+    {
+      static uint32_t refreshedMs = 0;
+      if (millis() - refreshedMs >= MENU_STATS_MS)
+      {
+        refreshStats();
+        refreshedMs = millis();
+      }
+    }
+    return;
 
   case MenuState::Holding:
     if (input.changedControl != SCREEN_CONTROL_NONE)
@@ -579,29 +664,34 @@ bool updateMenu(const ControlsInput &input)
     }
     else if (input.encoderDelta != 0)
     {
-      menuPage = 0;
-      setMenuState(MenuState::ChoosingPage);
+      setMenuState(MenuState::ChangingWave);
     }
     else if (tapped)
     {
-      // A long hold with nothing else just backs out.
-      const bool shortTap = millis() - menuChangedMs < MENU_HOLD_MS;
-      setMenuState(MenuState::Idle);
-      return shortTap;
+      // A long hold with nothing else goes back to the face.
+      if (millis() - menuChangedMs < MENU_HOLD_MS)
+      {
+        tapStop();
+      }
+      else
+      {
+        closeMenu();
+      }
     }
-    return false;
-
-  case MenuState::ChoosingPage:
-    if (input.encoderDelta != 0)
+    else if (!holdHelpShown && millis() - menuChangedMs >= MENU_HOLD_HELP_MS)
     {
-      menuPage = wrapIndex(menuPage + input.encoderDelta, NUM_MENU_PAGES);
+      holdHelpShown = true;
       ++menuRevision;
     }
+    return;
+
+  case MenuState::ChangingWave:
+    // main.cpp steps the shapes; the release ends it without counting as a tap.
     if (tapped)
     {
-      menuPages[menuPage].open();
+      goToStop(menuStop);
     }
-    return false;
+    return;
 
   case MenuState::List:
     if (input.encoderDelta != 0)
@@ -628,54 +718,39 @@ bool updateMenu(const ControlsInput &input)
       listIgnoreRelease = listIgnoreRelease && !tapped;
       menuChangedMs = millis();
     }
-    else if (listButtonDown && listOnLongPress && !listIgnoreRelease &&
-             millis() - listPressedMs >= MENU_LONG_PRESS_MS)
+    else if (listButtonDown && !listIgnoreRelease && millis() - listPressedMs >= MENU_LONG_PRESS_MS)
     {
       // Acts while still held; the release that follows is ignored, by whatever list the long
-      // press opened (so this comes after the call, since opening a list resets the flag).
-      listOnLongPress(listValues[listSelected]);
-      listIgnoreRelease = true;
+      // press opened (so this comes after the call, since opening a list resets the flag). Without
+      // a long press of its own, a list goes back to the face, where Idle ignores the release.
+      if (listOnLongPress)
+      {
+        listOnLongPress(listValues[listSelected]);
+        listIgnoreRelease = true;
+      }
+      else
+      {
+        closeMenu();
+      }
     }
     else if (millis() - menuChangedMs >= MENU_TIMEOUT_MS)
     {
       closeMenu();
     }
-    return false;
+    return;
 
   case MenuState::Message:
     if (millis() - menuChangedMs >= messageMs)
     {
       closeMenu();
     }
-    return false;
-
-  case MenuState::Stats:
-    if (tapped)
-    {
-      closeMenu();
-    }
-    else
-    {
-      if (input.encoderDelta != 0)
-      {
-        AudioProcessorUsageMaxReset();
-        AudioMemoryUsageMaxReset();
-      }
-      static uint32_t refreshedMs = 0;
-      if (input.encoderDelta != 0 || millis() - refreshedMs >= MENU_STATS_MS)
-      {
-        refreshStats();
-        refreshedMs = millis();
-      }
-    }
-    return false;
+    return;
   }
-  return false;
 }
 
-bool menuIsOpen()
+bool menuEncoderChangesWave()
 {
-  return menuState != MenuState::Idle;
+  return menuState == MenuState::ChangingWave;
 }
 
 bool menuLetsControlDrive(int control)
@@ -691,6 +766,28 @@ bool menuLetsControlDrive(int control)
   }
 }
 
+constexpr int NUM_HOLD_HELP_LINES = 3;
+const char *const holdHelpLines[NUM_HOLD_HELP_LINES] = {"Knob: assign it", "Turn: waveforms", "Let go: face"};
+
+// What the current stop shows: its title, Stats, or nothing over the screen.
+void stopReadout(MenuReadout &readout)
+{
+  const MenuStop &stop = menuStops[menuStop];
+  if (stop.name)
+  {
+    readout.active = true;
+    readout.title = stop.name;
+    readout.line1 = "tap: open";
+  }
+  else if (stop.open == openStatsPage)
+  {
+    readout.active = true;
+    readout.title = "Stats";
+    readout.lines = statsLines;
+    readout.lineCount = NUM_STATS_LINES;
+  }
+}
+
 MenuReadout menuReadout()
 {
   MenuReadout readout = {};
@@ -698,18 +795,25 @@ MenuReadout menuReadout()
   switch (menuState)
   {
   case MenuState::Idle:
+  case MenuState::Title:
+  case MenuState::Stats:
+    stopReadout(readout);
     break;
   case MenuState::Holding:
-    readout.active = millis() - menuChangedMs >= MENU_HOLD_MS;
-    readout.title = "Menu";
-    readout.line1 = "move a knob: assign";
-    readout.line2 = "turn: menus";
+    if (holdHelpShown)
+    {
+      readout.active = true;
+      readout.title = "Hold";
+      readout.lines = holdHelpLines;
+      readout.lineCount = NUM_HOLD_HELP_LINES;
+    }
+    else
+    {
+      stopReadout(readout); // a tap, so far
+    }
     break;
-  case MenuState::ChoosingPage:
-    readout.active = true;
-    readout.title = menuPages[menuPage].name;
-    readout.line1 = "let go to open";
-    break;
+  case MenuState::ChangingWave:
+    break; // the shapes show on the screen underneath
   case MenuState::List:
     readout.active = true;
     readout.title = listTitle;
@@ -732,12 +836,6 @@ MenuReadout menuReadout()
       readout.title = messageTitle;
       readout.line1 = messageLine;
     }
-    break;
-  case MenuState::Stats:
-    readout.active = true;
-    readout.title = "Stats";
-    readout.lines = statsLines;
-    readout.lineCount = NUM_STATS_LINES;
     break;
   }
   return readout;
