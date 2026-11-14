@@ -1,6 +1,7 @@
 #include "controls.h"
 
 #include <Adafruit_seesaw.h>
+#include <seesaw_neopixel.h>
 #include <Wire.h>
 
 #include "defaults.h"
@@ -11,7 +12,9 @@
 #define ENCODER_ADDR 0x36
 
 Adafruit_seesaw encoder(&PERIPHERAL_WIRE);
+seesaw_NeoPixel encoderLed(1, ENCODER_LED_PIN, NEO_GRB + NEO_KHZ800, &PERIPHERAL_WIRE);
 bool encoderReady = false;
+bool lfoLedEnabled = DEFAULT_LFO_LED_ON;
 int32_t lastEncoderPosition = 0;
 
 static_assert(sizeof(controlPins) / sizeof(controlPins[0]) == NUM_CONTROLS, "a pin for every knob");
@@ -23,7 +26,9 @@ void controlsBegin()
 {
   analogReadResolution(12);
 
-  if (encoder.begin(ENCODER_ADDR))
+  // Starting either one resets the encoder board, which would undo the other's setup. So the LED
+  // goes first and the encoder skips the reset.
+  if (encoderLed.begin(ENCODER_ADDR) && encoder.begin(ENCODER_ADDR, -1, false))
   {
     encoderReady = true;
     lastEncoderPosition = encoder.getEncoderPosition();
@@ -35,6 +40,18 @@ void controlsBegin()
     Serial.print("Encoder init failed at 0x");
     Serial.println(ENCODER_ADDR, HEX);
   }
+}
+
+void setEncoderLed(bool on)
+{
+  static bool lit = false; // the board starts with it off
+  if (!encoderReady || on == lit)
+  {
+    return;
+  }
+  lit = on;
+  encoderLed.setPixelColor(0, on ? LFO_LED_COLOR : 0);
+  encoderLed.show();
 }
 
 // Returns how many detents the encoder has turned since the last call.

@@ -15,6 +15,10 @@ void synthBegin();
 // Applies the current params and LFO to the audio objects. Call every loop.
 void synthUpdate();
 
+// When the LFO last peaked, in millis(), or 0 if it hasn't yet. It shares the audio LFO's rate
+// but not its phase (see synthUpdate()).
+uint32_t synthLfoLastPeakMs();
+
 // note is a MIDI note number (60 is middle C), before the Octave param's shift. velocity is 0-1;
 // the keyboard has none, so it plays at 1. With all voices busy, the oldest is taken. Off releases
 // every voice playing the note.

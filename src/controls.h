@@ -25,6 +25,12 @@ struct ControlsInput
 // Starts the encoder and sets up the knobs' ADC.
 void controlsBegin();
 
+// Whether the encoder's LED shows the LFO; set from Settings.
+extern bool lfoLedEnabled;
+
+// Lights the encoder's LED in LFO_LED_COLOR, or turns it off. Only a change goes to the board.
+void setEncoderLed(bool on);
+
 // Reads everything, and sends each knob's MIDI CC.
 ControlsInput readControls();
 

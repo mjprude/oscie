@@ -26,6 +26,19 @@ void scanI2C()
   }
 }
 
+// Flashes the encoder's LED at each peak of the LFO, while it has a target and the LED's on in
+// Settings.
+void showLfoOnEncoderLed()
+{
+  bool hasTarget = false;
+  for (int slot = 0; slot < NUM_LFO_TARGETS; ++slot)
+  {
+    hasTarget = hasTarget || lfoTargets[slot] != LFO_DEST_NONE;
+  }
+  const uint32_t peakMs = synthLfoLastPeakMs();
+  setEncoderLed(lfoLedEnabled && hasTarget && peakMs != 0 && millis() - peakMs < LFO_LED_FLASH_MS);
+}
+
 constexpr size_t NUM_KEYS = sizeof(keyPins) / sizeof(keyPins[0]);
 bool prevKeyDown[NUM_KEYS] = {};
 
@@ -74,6 +87,7 @@ void loop()
   updateLastUsed();
 
   synthUpdate();
+  showLfoOnEncoderLed();
 
   screenUpdate(toggleScreen, waveChanged ? SCREEN_CONTROL_WAVE : input.changedControl, pickupHint(input),
                synthWaveReadout(), menuReadout());

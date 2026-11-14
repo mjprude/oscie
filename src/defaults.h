@@ -129,6 +129,14 @@ constexpr int MIDI_FIRST_NOTE = 48;
 constexpr int MIDI_CHANNEL = 1;
 constexpr int MIDI_VELOCITY = 100;
 
+// --- Encoder LED ---
+
+// The encoder's LED flashes at each peak of the LFO, while the LFO has a target. Settings turns it
+// on and off. The color is 0xRRGGBB, 0-255 each; 0x000100 is green at its dimmest.
+constexpr bool DEFAULT_LFO_LED_ON = false;
+constexpr uint32_t LFO_LED_COLOR = 0x000100;
+constexpr uint32_t LFO_LED_FLASH_MS = 30;
+
 // --- Knob feel ---
 
 // A knob at rest has to move further to count than one that's moving, so a noisy one sitting

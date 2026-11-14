@@ -34,5 +34,6 @@ constexpr int controlPins[] = {A13, A12, A11, A10, A17, A16, A15, A14};
 // The OLED and the encoder share this I2C bus.
 #define PERIPHERAL_WIRE Wire1
 
-// Not a Teensy pin: the encoder's push switch, on the encoder board's seesaw chip.
+// Not Teensy pins: the encoder's push switch and LED, on the encoder board's seesaw chip.
 constexpr int ENCODER_SWITCH_PIN = 24;
+constexpr int ENCODER_LED_PIN = 6;

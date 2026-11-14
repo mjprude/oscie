@@ -537,6 +537,13 @@ void synthBegin()
   delayLine.delay(DELAY_HISTORY_TAP, DELAY_MAX_MS);
 }
 
+uint32_t lfoLastPeakMs = 0;
+
+uint32_t synthLfoLastPeakMs()
+{
+  return lfoLastPeakMs;
+}
+
 void synthUpdate()
 {
   // The LFO. Cutoff, the pitches and Amplitude take the audio LFO through their mod inputs; Osc
@@ -550,7 +557,15 @@ void synthUpdate()
   const float lfoHz = lfoHzFromParam(paramValues[PARAM_LFO_RATE]);
   if (lfoHz > 0.0f)
   {
-    lfoPhase = fmodf(lfoPhase + 2.0f * PI * lfoHz * (nowMicros - lastLfoMicros) * 1e-6f, 2.0f * PI);
+    const float previousPhase = lfoPhase;
+    lfoPhase += 2.0f * PI * lfoHz * (nowMicros - lastLfoMicros) * 1e-6f;
+    // The sine peaks a quarter of the way through each cycle: this one, or the next if the phase
+    // has run past the end.
+    if ((previousPhase < 0.5f * PI && lfoPhase >= 0.5f * PI) || lfoPhase >= 2.5f * PI)
+    {
+      lfoLastPeakMs = max(millis(), 1UL);
+    }
+    lfoPhase = fmodf(lfoPhase, 2.0f * PI);
     lfo.frequency(lfoHz);
     lfo.amplitude(1.0f);
   }

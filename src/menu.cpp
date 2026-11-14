@@ -430,6 +430,51 @@ void openLfoPage()
   showLfoTargets(0);
 }
 
+// --- Settings page ---
+// The instrument's own settings, as opposed to the sound's. Tapping one changes it in place.
+
+enum Setting
+{
+  SETTING_LFO_LED,
+};
+
+char lfoLedLabel[12]; // "LED On", ten characters at most to fit the big text
+
+void showSettings(int select);
+
+void onSettingsTap(int setting)
+{
+  if (setting == LIST_BACK)
+  {
+    closeMenu();
+    return;
+  }
+  if (setting == SETTING_LFO_LED)
+  {
+    lfoLedEnabled = !lfoLedEnabled;
+  }
+  showSettings(setting);
+}
+
+// Each setting with its value, then Back, opening on select.
+void showSettings(int select)
+{
+  beginList("Settings", onSettingsTap);
+  snprintf(lfoLedLabel, sizeof(lfoLedLabel), "LED %s", lfoLedEnabled ? "On" : "Off");
+  const int item = addListItem(lfoLedLabel, SETTING_LFO_LED);
+  if (select == SETTING_LFO_LED)
+  {
+    listSelected = item;
+  }
+  addListItem("Back", LIST_BACK);
+  showList();
+}
+
+void openSettingsPage()
+{
+  showSettings(SETTING_LFO_LED);
+}
+
 // --- Pages ---
 
 struct MenuPage
@@ -439,8 +484,9 @@ struct MenuPage
 };
 
 const MenuPage menuPages[] = {
-    {"Patches", openPatchesPage},
     {"LFO", openLfoPage},
+    {"Patches", openPatchesPage},
+    {"Settings", openSettingsPage},
 };
 
 constexpr int NUM_MENU_PAGES = sizeof(menuPages) / sizeof(menuPages[0]);
