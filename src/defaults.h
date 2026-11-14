@@ -30,13 +30,14 @@ constexpr float DEFAULT_FILTER_SUSTAIN = 0.5f; // level, 0-1
 constexpr float DEFAULT_FILTER_RELEASE_MS = 200.0f;
 
 // Oscillators
-constexpr float DEFAULT_OCTAVE = 0.0f;       // octaves up or down
-constexpr float DEFAULT_OSC2_LEVEL = 0.4f;   // Osc Mix: 0 is all osc 1, 1 all osc 2
+constexpr float DEFAULT_OCTAVE = 0.0f;     // octaves up or down
+constexpr float DEFAULT_OSC2_LEVEL = 0.4f; // Osc Mix: 0 is all osc 1, 1 all osc 2
 constexpr float DEFAULT_OSC2_SEMITONES = 0.0f;
 constexpr float DEFAULT_DETUNE_CENTS = 3.0f;
 
-// LFO. A rate of 0 is off.
-constexpr float DEFAULT_LFO_RATE_HZ = 0.0f;
+// LFO. A rate of 0 is off. It runs from the start, so turning up Amount does something as soon
+// as it has a target; it starts with none, so it changes nothing until it's given one.
+constexpr float DEFAULT_LFO_RATE_HZ = 1.0f;
 constexpr float DEFAULT_LFO_AMOUNT_PERCENT = 5.0f; // 5% on the cutoff is 0.15 octave
 
 // Effects. A mix of 0 is off.
@@ -53,8 +54,8 @@ constexpr int defaultControlParam[NUM_CONTROLS] = {
     PARAM_ATTACK, PARAM_DECAY, PARAM_RELEASE, PARAM_OCTAVE,
     PARAM_CUTOFF, PARAM_RESONANCE, PARAM_REVERB, PARAM_LFO_RATE};
 
-// Where the LFO goes. It started out hard-wired to the filter cutoff.
-constexpr int defaultLfoTargets[NUM_LFO_TARGETS] = {LFO_DEST_CUTOFF, LFO_DEST_NONE};
+// Where the LFO goes: LFO_DEST_CUTOFF, LFO_DEST_PITCH and so on, or LFO_DEST_NONE.
+constexpr int defaultLfoTargets[NUM_LFO_TARGETS] = {LFO_DEST_NONE, LFO_DEST_NONE};
 
 // --- Knob ranges ---
 // Linear from MIN to MAX unless it says otherwise.
