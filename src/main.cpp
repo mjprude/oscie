@@ -2,6 +2,7 @@
 #include <Wire.h>
 
 #include "controls.h"
+#include "defaults.h"
 #include "menu.h"
 #include "midi.h"
 #include "params.h"

@@ -2,6 +2,7 @@
 
 #include <Audio.h>
 
+#include "defaults.h"
 #include "params.h"
 
 // clang-format off: the Audio System Design Tool only reads "//xy=" with no space
@@ -355,17 +356,7 @@ int allocateVoice()
   return oldest;
 }
 
-// Each oscillator's level at full velocity.
-constexpr float OSC_LEVEL = 0.24f;
-
-// Equal temperament, tuned to concert A.
-constexpr float TUNING_A4_HZ = 440.0f;
 constexpr int MIDI_NOTE_A4 = 69;
-
-// Velocity sets the level in decibels, from -VELOCITY_RANGE_DB at the softest to full at the
-// hardest, so even the softest notes are audible. (General MIDI's curve, velocity squared, goes
-// down to -84dB, which is silent in practice.)
-constexpr float VELOCITY_RANGE_DB = 30.0f;
 
 void synthNoteOn(int note, float velocity)
 {
@@ -391,14 +382,10 @@ void synthNoteOff(int note)
   }
 }
 
-// The repeats lose treble above this on every pass, like a tape or analog delay.
-constexpr float DELAY_TONE_HZ = 4000.0f;
-
 // delayFeedback runs both its inputs at half level, and delayLimiter doubles them back: linear up
 // to the knee, then easing into full scale. That gives the sum room to go over full scale without
 // the mixer hard-clipping it. Built once, since shape() reallocates its table under the audio
 // interrupt.
-constexpr float DELAY_LIMITER_KNEE = 0.7f;
 
 void buildDelayLimiter()
 {
@@ -465,9 +452,7 @@ void updateDelayTime(float ms)
 
 // Freeverb's comb filters ring louder as room size (feedback) goes up, and with several notes
 // held they saturate inside the effect and crackle. Scale the send into the reverb by the combs'
-// power gain so the level stays roughly constant across the room-size range.
-constexpr float REVERB_SEND_GAIN = 1.0f;
-constexpr float REVERB_MIN_ROOM = 0.05f;
+// power gain, relative to the smallest room, so the level stays roughly constant as the room grows.
 
 float reverbCombFeedback(float room)
 {
@@ -478,7 +463,7 @@ float reverbCombFeedback(float room)
 float reverbSendGain(float room)
 {
   const float g = reverbCombFeedback(room);
-  const float g0 = reverbCombFeedback(REVERB_MIN_ROOM);
+  const float g0 = reverbCombFeedback(0.0f);
   return REVERB_SEND_GAIN * sqrtf((1.0f - g * g) / (1.0f - g0 * g0));
 }
 
@@ -543,8 +528,8 @@ void synthBegin()
 
   amp1.gain(0.90f);
   reverbSend.gain(0.0f);
-  freeverb1.roomsize(REVERB_MIN_ROOM);
-  freeverb1.damping(0.25f);
+  freeverb1.roomsize(0.0f);
+  freeverb1.damping(REVERB_DAMPING);
 
   delayFeedback.gain(0, 0.5f);
   buildDelayLimiter();
@@ -599,7 +584,7 @@ void synthUpdate()
   float cutoff = cutoffHzFromParam(soundValues[PARAM_CUTOFF]);
   float resonance = resonanceFromParam(soundValues[PARAM_RESONANCE]);
   float reverbMix = reverbMixFromParam(soundValues[PARAM_REVERB]);
-  float room = REVERB_MIN_ROOM + (reverbMix * 0.90f);
+  const float room = reverbMix; // the Reverb knob grows the room along with the wet level
   currentOctaveShift = octaveShiftFromParam(soundValues[PARAM_OCTAVE]);
   currentOsc2Ratio = powf(2.0f, osc2Semitones(soundValues[PARAM_OSC2_TUNE]) / 12.0f) *
                      detuneRatioFromParam(soundValues[PARAM_DETUNE]);
@@ -646,7 +631,7 @@ void synthUpdate()
   float releaseMs = releaseMsFromParam(soundValues[PARAM_RELEASE]);
   float filterAttackMs = attackMsFromParam(soundValues[PARAM_FILTER_ATTACK]);
   float filterDecayMs = decayMsFromParam(soundValues[PARAM_FILTER_DECAY]);
-  float filterSustainLevel = filterSustainLevelFromParam(soundValues[PARAM_FILTER_SUSTAIN]);
+  float filterSustainLevel = sustainLevelFromParam(soundValues[PARAM_FILTER_SUSTAIN]);
   float filterReleaseMs = releaseMsFromParam(soundValues[PARAM_FILTER_RELEASE]);
 
   for (int i = 0; i < NUM_VOICES; ++i)

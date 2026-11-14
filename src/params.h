@@ -61,7 +61,7 @@ struct ParamDef
   const char *potName;
   const char *key;    // saved in patches; never change it once patches use it
   ParamSection section;
-  float defaultValue; // normalized 0-1
+  float defaultValue; // normalized 0-1, from the DEFAULT_* values in defaults.h
   // Patches store real units (ms, Hz, octaves...), so a saved sound survives a change to a
   // param's range. These convert between the normalized value and those units.
   float (*toUnits)(float value);
@@ -81,12 +81,10 @@ extern const char *const controlNames[NUM_CONTROLS];
 
 // Which param each control drives. No two controls share a param.
 extern int controlParam[NUM_CONTROLS];
-extern const int defaultControlParam[NUM_CONTROLS];
 
 // Where the LFO can go. Cutoff, the pitches and Amplitude are modulated at audio rate; Osc Mix and
 // Resonance are nudged in software each loop, which is smooth enough for those at LFO rates.
-// At full Amount: Cutoff +/-LFO_CUTOFF_OCTAVES, the pitches +/-LFO_PITCH_OCTAVES, Amplitude from
-// silent to full, Osc Mix and Resonance across their whole range.
+// How far full Amount takes each is in defaults.h.
 enum LfoDest
 {
   LFO_DEST_NONE,
@@ -98,9 +96,6 @@ enum LfoDest
   LFO_DEST_RESONANCE,
   NUM_LFO_DESTS
 };
-
-constexpr float LFO_CUTOFF_OCTAVES = 3.0f;
-constexpr float LFO_PITCH_OCTAVES = 1.0f;
 
 struct LfoDestDef
 {
@@ -116,7 +111,6 @@ int lfoDestFromKey(const char *key);
 // The LFO's destinations (LfoDest), saved in patches.
 constexpr int NUM_LFO_TARGETS = 2;
 extern int lfoTargets[NUM_LFO_TARGETS];
-extern const int defaultLfoTargets[NUM_LFO_TARGETS];
 
 // The control other than exceptControl that drives param, or -1 if none does.
 int controlOwningParam(int param, int exceptControl);
@@ -127,29 +121,24 @@ void paramsBegin();
 
 float attackMsFromParam(float value);
 float decayMsFromParam(float value);
-float sustainLevelFromParam(float value);
+float sustainLevelFromParam(float value); // amp and filter envelopes alike
 float releaseMsFromParam(float value);
 float octaveShiftFromParam(float value); // in octaves
 float cutoffHzFromParam(float value);
 float resonanceFromParam(float value);
-// The filter envelope can open the cutoff up by this many octaves at full amount.
-constexpr float FILTER_ENV_OCTAVES = 6.0f;
 float filterEnvOctavesFromParam(float value);
-float filterSustainLevelFromParam(float value);
 float reverbMixFromParam(float value); // 0 when the reverb is bypassed
-constexpr float DELAY_MIN_MS = 20.0f;
-constexpr float DELAY_MAX_MS = 1000.0f; // AudioMemory in synthBegin() has room for this
 float delayMsFromParam(float value);
 float delayMixFromParam(float value); // 0 when the delay is off
-// How much of each echo comes back as the next. Kept below 1 so the echoes always die away.
-constexpr float DELAY_MAX_FEEDBACK = 0.9f;
 float delayFeedbackFromParam(float value);
 float lfoHzFromParam(float value);     // 0 when the LFO is off
 // The LFO's depth, 0-1. Each destination scales it to its own range (see LfoDest).
 float lfoDepthFromParam(float value);
 float detuneRatioFromParam(float value);
 float osc2LevelFromParam(float value); // the primary gets 1 minus this
-constexpr int OSC2_TUNE_RANGE = 19; // semitones either way: an octave and a fifth
+// Semitones either way: an octave and a fifth. Not in defaults.h, since intervalNames in
+// params.cpp needs a name for every step.
+constexpr int OSC2_TUNE_RANGE = 19;
 int osc2SemitonesFromParam(float value);
 // Volume works through the codec's DAC volume (sgtl5000.dacVolume(step / 192)), which ramps
 // between levels instead of stepping. 0 is mute, then 0.5dB steps up to 0dB at DAC_VOLUME_MAX_STEP.

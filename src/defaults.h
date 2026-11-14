@@ -1,0 +1,141 @@
+#pragma once
+
+#include <Arduino.h>
+
+#include "params.h"
+
+// Everything worth tuning by hand, in one place. Rebuild after changing anything here.
+//
+// The startup sound is in real units. It plays until a patch loads (at startup, the last-used
+// sound restores over it if there is one), and a patch that's missing a param gets that param's
+// default. Patches store real units, so changing a range doesn't change how saved sounds play;
+// it only changes how much of each knob's travel goes where.
+
+// --- Startup sound ---
+
+// Amp envelope
+constexpr float DEFAULT_AMP_ATTACK_MS = 5.0f;
+constexpr float DEFAULT_AMP_DECAY_MS = 80.0f;
+// The level a held note settles at after the decay, as a fraction of full: 0.65 is 65%.
+constexpr float DEFAULT_AMP_SUSTAIN = 0.65f;
+constexpr float DEFAULT_AMP_RELEASE_MS = 200.0f;
+
+// Filter. The envelope amount is 0, so the filter envelope does nothing until it's turned up.
+constexpr float DEFAULT_CUTOFF_HZ = 1200.0f;
+constexpr float DEFAULT_RESONANCE = 1.1f; // Q
+constexpr float DEFAULT_FILTER_ENV_OCTAVES = 0.0f;
+constexpr float DEFAULT_FILTER_ATTACK_MS = 5.0f;
+constexpr float DEFAULT_FILTER_DECAY_MS = 210.0f;
+constexpr float DEFAULT_FILTER_SUSTAIN = 0.5f; // level, 0-1
+constexpr float DEFAULT_FILTER_RELEASE_MS = 200.0f;
+
+// Oscillators
+constexpr float DEFAULT_OCTAVE = 0.0f;       // octaves up or down
+constexpr float DEFAULT_OSC2_LEVEL = 0.4f;   // Osc Mix: 0 is all osc 1, 1 all osc 2
+constexpr float DEFAULT_OSC2_SEMITONES = 0.0f;
+constexpr float DEFAULT_DETUNE_CENTS = 3.0f;
+
+// LFO. A rate of 0 is off.
+constexpr float DEFAULT_LFO_RATE_HZ = 0.0f;
+constexpr float DEFAULT_LFO_AMOUNT_PERCENT = 5.0f; // 5% on the cutoff is 0.15 octave
+
+// Effects. A mix of 0 is off.
+constexpr float DEFAULT_REVERB_MIX = 0.0f; // 0-1
+constexpr float DEFAULT_DELAY_TIME_MS = 300.0f;
+constexpr float DEFAULT_DELAY_MIX = 0.0f; // 0-1
+constexpr float DEFAULT_DELAY_FEEDBACK_PERCENT = 40.0f;
+
+// Output. Not saved in patches: it belongs to the instrument, not the sound.
+constexpr float DEFAULT_VOLUME_DB = -10.0f; // down to -VOLUME_RANGE_DB
+
+// What each knob drives, S1-S4 then P1-P4, until a patch says otherwise.
+constexpr int defaultControlParam[NUM_CONTROLS] = {
+    PARAM_ATTACK, PARAM_DECAY, PARAM_RELEASE, PARAM_OCTAVE,
+    PARAM_CUTOFF, PARAM_RESONANCE, PARAM_REVERB, PARAM_LFO_RATE};
+
+// Where the LFO goes. It started out hard-wired to the filter cutoff.
+constexpr int defaultLfoTargets[NUM_LFO_TARGETS] = {LFO_DEST_CUTOFF, LFO_DEST_NONE};
+
+// --- Knob ranges ---
+// Linear from MIN to MAX unless it says otherwise.
+
+constexpr float ATTACK_MIN_MS = 1.0f; // amp and filter envelopes alike
+constexpr float ATTACK_MAX_MS = 1000.0f;
+constexpr float DECAY_MIN_MS = 10.0f;
+constexpr float DECAY_MAX_MS = 1000.0f;
+constexpr float RELEASE_MIN_MS = 10.0f;
+constexpr float RELEASE_MAX_MS = 5000.0f;
+
+constexpr float CUTOFF_MIN_HZ = 220.0f;
+constexpr float CUTOFF_MAX_HZ = 5000.0f;
+// The filter only accepts Q from 0.7 to 5.0 (AudioFilterStateVariable::resonance() clamps the
+// rest), so the range can narrow but not widen.
+constexpr float RESONANCE_MIN = 0.7f;
+constexpr float RESONANCE_MAX = 5.0f;
+// How far the filter envelope can open the cutoff, at full Env Amount.
+constexpr float FILTER_ENV_OCTAVES = 6.0f;
+
+constexpr float OCTAVE_RANGE = 2.0f;       // octaves either way
+constexpr float DETUNE_MAX_CENTS = 100.0f; // from 0
+
+// Exponential, so equal turns of the knob multiply the rate by the same amount. The very bottom
+// of the knob is off.
+constexpr float LFO_MIN_HZ = 0.05f;
+constexpr float LFO_MAX_HZ = 80.0f;
+// What full LFO Amount does to each destination: Cutoff and the pitches swing this many octaves
+// either way. Amplitude goes from silent to full, and Osc Mix and Resonance across their whole
+// range, so they have no setting here.
+constexpr float LFO_CUTOFF_OCTAVES = 3.0f;
+constexpr float LFO_PITCH_OCTAVES = 1.0f;
+
+// Exponential, so short delays get as much of the knob as long ones. AudioMemory in synthBegin()
+// has room for DELAY_MAX_MS; raising it means raising that too (about 345 blocks per second).
+constexpr float DELAY_MIN_MS = 20.0f;
+constexpr float DELAY_MAX_MS = 1000.0f;
+// How much of each echo comes back as the next, at full Feedback. Kept below 1 so the echoes
+// always die away.
+constexpr float DELAY_MAX_FEEDBACK = 0.9f;
+
+// From mute at the very bottom, -VOLUME_RANGE_DB to 0dB across the rest, in 0.5dB steps.
+constexpr float VOLUME_RANGE_DB = 48.0f;
+
+// --- Voice and effects ---
+
+// Each oscillator's level at full velocity.
+constexpr float OSC_LEVEL = 0.24f;
+// Equal temperament, tuned to concert A.
+constexpr float TUNING_A4_HZ = 440.0f;
+// Velocity sets the level in decibels, from -VELOCITY_RANGE_DB at the softest to full at the
+// hardest, so even the softest notes are audible. (General MIDI's curve, velocity squared, goes
+// down to -84dB, which is silent in practice.)
+constexpr float VELOCITY_RANGE_DB = 30.0f;
+
+// The delay's repeats lose treble above this on every pass, like a tape or analog delay.
+constexpr float DELAY_TONE_HZ = 4000.0f;
+// The level where the soft limiter in the delay's feedback loop starts to ease off, as a fraction
+// of full scale. Linear below it, so lower is gentler on loud tails.
+constexpr float DELAY_LIMITER_KNEE = 0.7f;
+
+constexpr float REVERB_DAMPING = 0.25f; // higher loses treble faster
+// Level into the reverb, before the room-size compensation in reverbSendGain().
+constexpr float REVERB_SEND_GAIN = 1.0f;
+
+// --- Keyboard and MIDI ---
+
+// The lowest key's MIDI note; the rest go up a semitone each. 48 is C3.
+constexpr int MIDI_FIRST_NOTE = 48;
+// What the onboard keys and knobs send over USB MIDI. Incoming notes play on any channel.
+constexpr int MIDI_CHANNEL = 1;
+constexpr int MIDI_VELOCITY = 100;
+
+// --- Knob feel ---
+
+// A knob at rest has to move further to count than one that's moving, so a noisy one sitting
+// still doesn't keep popping up its readout (or closing menus). It's moving until it's been still
+// CONTROL_SETTLE_MS. Both are fractions of the knob's travel.
+constexpr float CONTROL_WAKE_DELTA = 0.03f;
+constexpr float CONTROL_MOVE_DELTA = 0.01f;
+constexpr uint32_t CONTROL_SETTLE_MS = 1000;
+// A knob that needs pickup takes over its param once it gets this close to the param's value, or
+// crosses it.
+constexpr float PICKUP_WINDOW = 0.02f;

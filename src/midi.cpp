@@ -1,9 +1,9 @@
 #include "midi.h"
 
+#include "defaults.h"
+
 #include "synth.h"
 
-constexpr int MIDI_CHANNEL = 1;
-constexpr int MIDI_VELOCITY = 100;
 constexpr int NUM_MIDI_CCS = 8;
 
 struct MidiCCState

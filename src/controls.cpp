@@ -3,6 +3,7 @@
 #include <Adafruit_seesaw.h>
 #include <Wire.h>
 
+#include "defaults.h"
 #include "midi.h"
 #include "pins.h"
 #include "screen.h"
@@ -78,16 +79,11 @@ struct ControlChangeState
   bool initialized;
 };
 
-// A knob at rest has to move further to count than one that's moving, so a noisy one sitting still
-// doesn't keep popping up its readout (or closing menus). It's moving until it's been still this long.
-constexpr float CONTROL_WAKE_DELTA = 0.03f;
-constexpr float CONTROL_MOVE_DELTA = 0.01f;
-constexpr uint32_t CONTROL_SETTLE_MS = 1000;
-
 // Order: S1-S4, P1-P4.
 ControlChangeState controlStates[NUM_CONTROLS] = {};
 
 // Returns the index (S1-S4, P1-P4) of the control that moved the most, or SCREEN_CONTROL_NONE.
+// A knob at rest has to move CONTROL_WAKE_DELTA to count, and a moving one CONTROL_MOVE_DELTA.
 // The first reading of each control just records it, so startup doesn't count as a move.
 int updateChangedControls(const float controls[NUM_CONTROLS])
 {
@@ -132,8 +128,6 @@ ControlsInput readControls()
   input.changedControl = updateChangedControls(input.readings);
   return input;
 }
-
-constexpr float PICKUP_WINDOW = 0.02f;
 
 bool controlPickedUp[NUM_CONTROLS] = {true, true, true, true, true, true, true, true};
 float controlLastReading[NUM_CONTROLS] = {};

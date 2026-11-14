@@ -3,6 +3,7 @@
 #include <SD.h>
 
 #include "controls.h"
+#include "defaults.h"
 #include "synth.h"
 
 constexpr const char *PATCH_DIR = "/patches";
