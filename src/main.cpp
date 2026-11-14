@@ -6,6 +6,7 @@
 #include "midi.h"
 #include "params.h"
 #include "patch.h"
+#include "pins.h"
 #include "screen.h"
 #include "serial_commands.h"
 #include "synth.h"
@@ -15,17 +16,14 @@ void scanI2C()
   Serial.println("Scanning I2C bus...");
   for (uint8_t addr = 0x08; addr < 0x78; ++addr)
   {
-    Wire1.beginTransmission(addr);
-    if (Wire1.endTransmission() == 0)
+    PERIPHERAL_WIRE.beginTransmission(addr);
+    if (PERIPHERAL_WIRE.endTransmission() == 0)
     {
       Serial.print("I2C device found at 0x");
       Serial.println(addr, HEX);
     }
   }
 }
-
-// The keyboard's pins, lowest key first. Each plays MIDI_FIRST_NOTE plus its position.
-const int keyPins[] = {2, 3, 4, 5, 9, 32, 31, 30, 29, 28, 33, 34, 35, 36, 37};
 
 constexpr size_t NUM_KEYS = sizeof(keyPins) / sizeof(keyPins[0]);
 bool prevKeyDown[NUM_KEYS] = {};
@@ -36,7 +34,7 @@ void setup()
   midiBegin();
   synthBegin();
 
-  Wire1.begin();
+  PERIPHERAL_WIRE.begin();
   scanI2C();
 
   paramsBegin();

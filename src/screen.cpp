@@ -1,6 +1,7 @@
 #include "screen.h"
 
 #include "params.h"
+#include "pins.h"
 
 #include <Audio.h>
 #include <Wire.h>
@@ -15,7 +16,7 @@
 // Tapped from the final output in onboard_synth.cpp.
 extern AudioRecordQueue scopeQueue;
 
-Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire1, OLED_RESET);
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &PERIPHERAL_WIRE, OLED_RESET);
 bool screenReady = false;
 
 enum class ScreenMode

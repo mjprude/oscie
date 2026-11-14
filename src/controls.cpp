@@ -4,31 +4,19 @@
 #include <Wire.h>
 
 #include "midi.h"
+#include "pins.h"
 #include "screen.h"
 
 #define ENCODER_ADDR 0x36
-#define ENCODER_SWITCH_PIN 24 // seesaw pin wired to the encoder's push switch
 
-Adafruit_seesaw encoder(&Wire1);
+Adafruit_seesaw encoder(&PERIPHERAL_WIRE);
 bool encoderReady = false;
 int32_t lastEncoderPosition = 0;
 
-struct ControlDef
-{
-  int pin;
-  uint8_t midiCC;
-};
+static_assert(sizeof(controlPins) / sizeof(controlPins[0]) == NUM_CONTROLS, "a pin for every knob");
 
-// Order: S1-S4, P1-P4.
-const ControlDef controlDefs[NUM_CONTROLS] = {
-    {A13, 5},
-    {A12, 6},
-    {A11, 7},
-    {A10, 8},
-    {A17, 1},
-    {A16, 2},
-    {A15, 3},
-    {A14, 4}};
+// Each knob's MIDI CC. Order: S1-S4, P1-P4.
+const uint8_t controlMidiCCs[NUM_CONTROLS] = {5, 6, 7, 8, 1, 2, 3, 4};
 
 void controlsBegin()
 {
@@ -136,8 +124,8 @@ ControlsInput readControls()
   ControlsInput input;
   for (int i = 0; i < NUM_CONTROLS; ++i)
   {
-    input.readings[i] = static_cast<float>(analogRead(controlDefs[i].pin)) / 4095.0f;
-    sendMidiCCIfChanged(controlDefs[i].midiCC, input.readings[i]);
+    input.readings[i] = static_cast<float>(analogRead(controlPins[i])) / 4095.0f;
+    sendMidiCCIfChanged(controlMidiCCs[i], input.readings[i]);
   }
   input.button = pollEncoderButton();
   input.encoderDelta = pollEncoder();
