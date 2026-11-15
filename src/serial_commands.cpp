@@ -6,6 +6,32 @@
 #include "midi.h"
 #include "patch.h"
 #include "screen.h"
+#include "synth.h"
+
+// Every param as the screen shows it, then the rest of the sound and what the filter really gets.
+void printParams()
+{
+  char value[16];
+  for (int i = 0; i < NUM_PARAMS; ++i)
+  {
+    const ParamDef &def = paramDefs[i];
+    def.format(value, sizeof(value), paramValues[i]);
+    Serial.printf("%-10s %-11s %-12s %.3f\n", sectionNames[def.section], def.name, value, paramValues[i]);
+  }
+  char wave[24];
+  synthWaveText(wave, sizeof(wave));
+  Serial.printf("Wave %s, drive %s, mono %s\n", wave, driveTypeDefs[driveType].name, monoOut ? "on" : "off");
+  for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
+  {
+    Serial.printf("LFO %d targets:", lfo + 1);
+    for (int slot = 0; slot < NUM_LFO_TARGETS; ++slot)
+    {
+      Serial.printf(" %s", lfoDestDefs[lfoTargets[lfo][slot]].name);
+    }
+    Serial.println();
+  }
+  synthPrintFilter(Serial);
+}
 
 // "3" -> "03", "last" -> LAST_USED_PATCH. Returns false for anything else.
 bool patchNameFromArg(const char *arg, char *name, size_t len)
@@ -45,6 +71,12 @@ void runSerialCommand(char *line)
     return;
   }
 
+  if (strcmp(line, "params") == 0)
+  {
+    printParams();
+    return;
+  }
+
   if (strcmp(line, "cpu") == 0)
   {
     Serial.printf("Audio CPU %.1f%% (max %.1f%%), blocks %d (max %d)\n", AudioProcessorUsage(),
@@ -55,7 +87,7 @@ void runSerialCommand(char *line)
   char name[16];
   if (arg == nullptr || !patchNameFromArg(arg, name, sizeof(name)))
   {
-    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls, cpu, midi");
+    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls, cpu, midi, params");
     return;
   }
 
@@ -88,7 +120,7 @@ void runSerialCommand(char *line)
   }
   else
   {
-    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls, cpu, midi");
+    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls, cpu, midi, params");
   }
 }
 

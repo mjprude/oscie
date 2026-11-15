@@ -50,3 +50,6 @@ void synthStepWaveCombo(int32_t steps);
 WaveReadout synthWaveReadout();
 void synthWaveText(char *buf, size_t len); // "Saw+Tri"
 void synthSetWaveText(const char *text);   // anything unrecognized gets the first pair
+
+// What the voice filters were last given, after stableResonance() has had its say.
+void synthPrintFilter(Print &out);

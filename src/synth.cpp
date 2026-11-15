@@ -659,6 +659,35 @@ void updateDrive(float drive, float toneHz)
   }
 }
 
+// The voice filter turns into full-scale noise when its cutoff gets too high for its damping. It's
+// a Chamberlin filter run twice a sample, stable only while f^2 + 2f/Q < 4, where f is
+// pi * cutoff / sample rate, and the library stops f at about 1.28 (around 18kHz), which needs a Q
+// of 1.09. This raises Q, when it has to, so the highest cutoff the envelope and LFOs can reach
+// stays stable.
+// What the voice filters were last given, for synthPrintFilter().
+float sentCutoffHz = 0.0f;
+float sentResonance = 0.0f;
+float sentPeakHz = 0.0f;
+
+float stableResonance(float resonance, float cutoffHz, float modOctaves)
+{
+  constexpr float MAX_F = 1.282f; // AudioFilterStateVariable's cap
+  // The library rounds the damping down, so the real edge sits a hair above the formula's (1.0885
+  // against 1.0881 at the cap). 1% clears it; up to about 1.2 the output is the same as at 1.09.
+  constexpr float MARGIN = 1.01f;
+  // The filter mixers clip at full scale, which is FILTER_ENV_OCTAVES.
+  const float peakHz = cutoffHz * powf(2.0f, min(modOctaves, FILTER_ENV_OCTAVES));
+  sentPeakHz = peakHz;
+  const float f = min(MAX_F, (float)M_PI * peakHz / AUDIO_SAMPLE_RATE_EXACT);
+  return max(resonance, MARGIN * 2.0f * f / (4.0f - f * f));
+}
+
+void synthPrintFilter(Print &out)
+{
+  out.printf("Filter: cutoff %.0fHz, Q %.3f, highest reachable cutoff %.0fHz\n", sentCutoffHz, sentResonance,
+             sentPeakHz);
+}
+
 void synthBegin()
 {
   // Most of this is the delay line: DELAY_MAX_MS needs about 345 blocks of 2.9ms each.
@@ -804,7 +833,6 @@ void synthUpdate()
   }
 
   float cutoff = cutoffHzFromParam(soundValues[PARAM_CUTOFF]);
-  float resonance = resonanceFromParam(soundValues[PARAM_RESONANCE]);
   float reverbMix = reverbMixFromParam(soundValues[PARAM_REVERB]);
   const float room = reverbRoomFromParam(soundValues[PARAM_REVERB_ROOM]);
   currentOctaveShift = octaveShiftFromParam(soundValues[PARAM_OCTAVE]);
@@ -819,7 +847,16 @@ void synthUpdate()
   }
 
   // The filters' control input spans FILTER_ENV_OCTAVES, so scale each source's octaves into it.
-  const float filterEnvGain = filterEnvOctavesFromParam(soundValues[PARAM_FILTER_ENV_AMOUNT]) / FILTER_ENV_OCTAVES;
+  const float filterEnvOctaves = filterEnvOctavesFromParam(soundValues[PARAM_FILTER_ENV_AMOUNT]);
+  const float filterEnvGain = filterEnvOctaves / FILTER_ENV_OCTAVES;
+  float modOctaves = filterEnvOctaves;
+  for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
+  {
+    modOctaves += lfoDepth[lfo][LFO_DEST_CUTOFF] * LFO_CUTOFF_OCTAVES;
+  }
+  const float resonance = stableResonance(resonanceFromParam(soundValues[PARAM_RESONANCE]), cutoff, modOctaves);
+  sentCutoffHz = cutoff;
+  sentResonance = resonance;
   for (int i = 0; i < NUM_VOICES; ++i)
   {
     voiceFilters[i]->frequency(cutoff);
