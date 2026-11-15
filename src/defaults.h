@@ -30,14 +30,15 @@ constexpr float DEFAULT_FILTER_SUSTAIN = 0.5f; // level, 0-1
 constexpr float DEFAULT_FILTER_RELEASE_MS = 200.0f;
 
 // Oscillators
-constexpr float DEFAULT_OCTAVE = 0.0f;     // whole octaves up or down
-constexpr float DEFAULT_PITCH = 0.0f;      // octaves up or down, on top of Octave
+constexpr float DEFAULT_OCTAVE = 0.0f; // whole octaves up or down
+constexpr float DEFAULT_PITCH = 0.0f;  // octaves up or down, on top of Octave
 // Whether Pitch starts out transposing in whole semitones instead of bending smoothly (Settings).
 constexpr bool DEFAULT_PITCH_IN_SEMITONES = false;
 constexpr float DEFAULT_OSC2_LEVEL = 0.4f; // Osc Mix: 0 is all osc 1, 1 all osc 2
 constexpr float DEFAULT_OSC2_SEMITONES = 0.0f;
 constexpr float DEFAULT_DETUNE_CENTS = 3.0f;
 constexpr float DEFAULT_PULSE_WIDTH_PERCENT = 50.0f; // Square's duty cycle: 50 is a true square
+constexpr float DEFAULT_NOISE_PERCENT = 0.0f;        // pink noise, on top of the oscillators
 
 // LFOs. A rate of 0 is off. They run from the start, so turning up Amount does something as soon
 // as an LFO has a target; they start with none, so they change nothing until they're given one.
@@ -78,12 +79,12 @@ constexpr KnobSet knobSets[] = {
     {"Amp Env", {PARAM_ATTACK, PARAM_DECAY, PARAM_SUSTAIN, PARAM_RELEASE}},
     {"Filter Env", {PARAM_FILTER_ATTACK, PARAM_FILTER_DECAY, PARAM_FILTER_SUSTAIN, PARAM_FILTER_RELEASE}},
     {"Filter", {PARAM_CUTOFF, PARAM_RESONANCE, PARAM_FILTER_ENV_AMOUNT, PARAM_FILTER_DECAY}},
-    {"Oscillator", {PARAM_OCTAVE, PARAM_OSC_MIX, PARAM_OSC2_TUNE, PARAM_DETUNE}},
+    {"Oscillator", {PARAM_OSC_MIX, PARAM_OSC2_TUNE, PARAM_DETUNE, PARAM_NOISE}},
     {"LFOs", {PARAM_LFO1_RATE, PARAM_LFO1_AMOUNT, PARAM_LFO2_RATE, PARAM_LFO2_AMOUNT}},
     {"Effects", {PARAM_REVERB, PARAM_REVERB_ROOM, PARAM_DELAY_MIX, PARAM_DELAY_TIME}},
-    {"Delay", {PARAM_DELAY_TIME, PARAM_DELAY_MIX, PARAM_DELAY_FEEDBACK, PARAM_PAN}},
+    {"Delay", {PARAM_DELAY_TIME, PARAM_DELAY_MIX, PARAM_DELAY_FEEDBACK, PARAM_REVERB}},
     {"Live", {PARAM_CUTOFF, PARAM_RESONANCE, PARAM_LFO1_RATE, PARAM_LFO1_AMOUNT}},
-    {"Drive", {PARAM_DRIVE, PARAM_TONE, PARAM_CUTOFF, PARAM_RESONANCE}},
+    {"Drive", {PARAM_DRIVE, PARAM_TONE, PARAM_NOISE, PARAM_VOLUME}},
 };
 
 // Where each LFO goes, LFO 1 then LFO 2: LFO_DEST_CUTOFF, LFO_DEST_PITCH and so on, or
@@ -155,6 +156,10 @@ constexpr float VOLUME_RANGE_DB = 48.0f;
 
 // Each oscillator's level at full velocity.
 constexpr float OSC_LEVEL = 0.24f;
+// Pink noise's level into each voice at full Noise. The oscillator pair peaks at OSC_LEVEL; this
+// puts the noise around as loud as one oscillator, and keeps the sum under full scale (the voice's
+// mixer clips there).
+constexpr float NOISE_MAX_GAIN = 0.65f;
 // Equal temperament, tuned to concert A.
 constexpr float TUNING_A4_HZ = 440.0f;
 // Velocity sets the level in decibels, from -VELOCITY_RANGE_DB at the softest to full at the

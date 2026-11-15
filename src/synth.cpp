@@ -77,7 +77,10 @@ AudioSynthWaveformModulated detune3; //xy=100,345
 AudioSynthWaveformModulated detune4; //xy=100,455
 AudioSynthWaveformModulated detune5; //xy=100,565
 AudioSynthWaveformModulated detune6; //xy=100,675
-// Each voice's oscillator pair, summed before its filter (an input only takes one connection).
+// Pink noise, shared by every voice: each mixes in its own amount (Noise, scaled by velocity).
+AudioSynthNoisePink pinkNoise; //xy=100,740
+// Each voice's oscillator pair and the noise, summed before its filter (an input only takes one
+// connection): ch0 osc 1, ch1 osc 2, ch2 noise.
 AudioMixer4 oscMix1; //xy=280,105
 AudioMixer4 oscMix2; //xy=280,215
 AudioMixer4 oscMix3; //xy=280,325
@@ -170,6 +173,12 @@ AudioConnection patchCord9(detune3, 0, oscMix3, 1);
 AudioConnection patchCord10(detune4, 0, oscMix4, 1);
 AudioConnection patchCord11(detune5, 0, oscMix5, 1);
 AudioConnection patchCord12(detune6, 0, oscMix6, 1);
+AudioConnection patchCordNoise1(pinkNoise, 0, oscMix1, 2);
+AudioConnection patchCordNoise2(pinkNoise, 0, oscMix2, 2);
+AudioConnection patchCordNoise3(pinkNoise, 0, oscMix3, 2);
+AudioConnection patchCordNoise4(pinkNoise, 0, oscMix4, 2);
+AudioConnection patchCordNoise5(pinkNoise, 0, oscMix5, 2);
+AudioConnection patchCordNoise6(pinkNoise, 0, oscMix6, 2);
 AudioConnection patchCordOscMix1(oscMix1, 0, voiceFilter1, 0);
 AudioConnection patchCordOscMix2(oscMix2, 0, voiceFilter2, 0);
 AudioConnection patchCordOscMix3(oscMix3, 0, voiceFilter3, 0);
@@ -381,7 +390,7 @@ float processorUsage(T *const (&objects)[N])
 SynthCpu synthCpu()
 {
   SynthCpu cpu;
-  cpu.voices = processorUsage(oscillators) + processorUsage(detuneOscillators) + processorUsage(oscMixes) +
+  cpu.voices = pinkNoise.processorUsage() + processorUsage(oscillators) + processorUsage(detuneOscillators) + processorUsage(oscMixes) +
                processorUsage(filterEnvelopes) + processorUsage(filterMods) + processorUsage(voiceFilters) +
                processorUsage(envelopes);
   cpu.reverb = reverbSend.processorUsage() + plateReverb.processorUsage();
@@ -440,8 +449,9 @@ struct Voice
 {
   bool active;
   int note;
-  float frequency; // before the octave shift
-  uint32_t stamp;  // when it started, for stealing the oldest
+  float frequency;    // before the octave shift
+  float velocityGain; // 1 at full velocity
+  uint32_t stamp;     // when it started, for stealing the oldest
 };
 
 Voice voices[NUM_VOICES] = {};
@@ -450,6 +460,12 @@ uint32_t voiceStampCounter = 0;
 // Set by synthUpdate(), for notes that start between updates.
 float currentOctaveShift = 0.0f;
 float currentOsc2Ratio = 1.0f;
+float currentNoiseGain = 0.0f;
+
+void setVoiceNoise(int voice)
+{
+  oscMixes[voice]->gain(2, currentNoiseGain * voices[voice].velocityGain);
+}
 
 void setVoicePitch(int voice)
 {
@@ -491,13 +507,14 @@ constexpr int MIDI_NOTE_A4 = 69;
 
 void synthNoteOn(int note, float velocity)
 {
-  const float level = OSC_LEVEL * powf(10.0f, -VELOCITY_RANGE_DB * (1.0f - velocity) / 20.0f);
+  const float velocityGain = powf(10.0f, -VELOCITY_RANGE_DB * (1.0f - velocity) / 20.0f);
   const float frequency = TUNING_A4_HZ * powf(2.0f, (note - MIDI_NOTE_A4) / 12.0f);
   const int voice = allocateVoice();
-  voices[voice] = {true, note, frequency, ++voiceStampCounter};
+  voices[voice] = {true, note, frequency, velocityGain, ++voiceStampCounter};
   setVoicePitch(voice);
-  oscillators[voice]->amplitude(level);
-  detuneOscillators[voice]->amplitude(level);
+  setVoiceNoise(voice);
+  oscillators[voice]->amplitude(OSC_LEVEL * velocityGain);
+  detuneOscillators[voice]->amplitude(OSC_LEVEL * velocityGain);
   envelopes[voice]->noteOn();
   filterEnvelopes[voice]->noteOn();
 }
@@ -863,6 +880,9 @@ void synthUpdate()
     mix->gain(0, 1.0f - osc2Level);
     mix->gain(1, osc2Level);
   }
+  currentNoiseGain = NOISE_MAX_GAIN * noiseLevelFromParam(soundValues[PARAM_NOISE]);
+  // At 0 amplitude the noise skips its work and sends nothing, and the voice mixers skip it too.
+  pinkNoise.amplitude(currentNoiseGain > 0.0f ? 1.0f : 0.0f);
 
   // The filters' control input spans FILTER_ENV_OCTAVES, so scale each source's octaves into it.
   const float filterEnvOctaves = filterEnvOctavesFromParam(soundValues[PARAM_FILTER_ENV_AMOUNT]);
@@ -951,6 +971,7 @@ void synthUpdate()
     {
       setVoicePitch(i);
     }
+    // A released note's noise keeps its level, so its envelope's release still has it to fade.
+    setVoiceNoise(i);
   }
-
 }

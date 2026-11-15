@@ -41,6 +41,7 @@ enum Param
   PARAM_OSC2_TUNE,
   PARAM_DETUNE,
   PARAM_PULSE_WIDTH,
+  PARAM_NOISE,
 
   PARAM_LFO1_RATE,
   PARAM_LFO1_AMOUNT,
@@ -185,6 +186,7 @@ float lfoDepthFromParam(float value);
 float detuneRatioFromParam(float value);
 float osc2LevelFromParam(float value); // the primary gets 1 minus this
 float pulseWidthPercentFromParam(float value);
+float noiseLevelFromParam(float value); // 0-1; NOISE_MAX_GAIN scales it into each voice
 float panFromParam(float value); // -1 hard left, 0 center, 1 hard right
 // Semitones either way: an octave and a fifth. Not in defaults.h, since intervalNames in
 // params.cpp needs a name for every step.

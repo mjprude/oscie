@@ -513,6 +513,26 @@ void formatPulseWidth(char *buf, size_t len, float value)
   formatValue(buf, len, pulseWidthPercentFromParam(value), 0, "%");
 }
 
+float noiseLevelFromParam(float value)
+{
+  return value;
+}
+
+float noisePercentFromParam(float value)
+{
+  return noiseLevelFromParam(value) * 100.0f;
+}
+
+float paramFromNoisePercent(float percent)
+{
+  return percent / 100.0f;
+}
+
+void formatNoise(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, noisePercentFromParam(value), 0, "%");
+}
+
 float panFromParam(float value)
 {
   return value * 2.0f - 1.0f;
@@ -585,6 +605,8 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Pulse Wdth", "PWd", "PULSE-WID", "PULSE\nWIDTH", "pulse_width", SECTION_OSCILLATORS,
      paramFromPulseWidthPercent(DEFAULT_PULSE_WIDTH_PERCENT), pulseWidthPercentFromParam, paramFromPulseWidthPercent,
      formatPulseWidth},
+    {"Noise", "Noi", "NOISE", "PINK\nNOISE", "noise", SECTION_OSCILLATORS, paramFromNoisePercent(DEFAULT_NOISE_PERCENT),
+     noisePercentFromParam, paramFromNoisePercent, formatNoise},
 
     // LFO 1 keeps the keys from when there was only one LFO. Amount's is a new key since it changed
     // from octaves to percent.
