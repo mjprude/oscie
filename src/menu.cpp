@@ -516,9 +516,12 @@ void openLfoPage()
 enum Setting
 {
   SETTING_LFO_LED,
+  SETTING_MONO,
 };
 
-char lfoLedLabel[12]; // "LED On", ten characters at most to fit the big text
+// Ten characters at most each, to fit the big text.
+char lfoLedLabel[12]; // "LED On"
+char monoLabel[12];   // "Mono On"
 
 void showSettings(int select);
 
@@ -533,6 +536,10 @@ void onSettingsTap(int setting)
   {
     lfoLedEnabled = !lfoLedEnabled;
   }
+  else if (setting == SETTING_MONO)
+  {
+    monoOut = !monoOut;
+  }
   showSettings(setting);
 }
 
@@ -541,11 +548,9 @@ void showSettings(int select)
 {
   beginList("Settings", onSettingsTap);
   snprintf(lfoLedLabel, sizeof(lfoLedLabel), "LED %s", lfoLedEnabled ? "On" : "Off");
-  const int item = addListItem(lfoLedLabel, SETTING_LFO_LED);
-  if (select == SETTING_LFO_LED)
-  {
-    listSelected = item;
-  }
+  snprintf(monoLabel, sizeof(monoLabel), "Mono %s", monoOut ? "On" : "Off");
+  const int items[] = {addListItem(lfoLedLabel, SETTING_LFO_LED), addListItem(monoLabel, SETTING_MONO)};
+  listSelected = items[select];
   addListItem("Back", LIST_BACK);
   showList();
 }

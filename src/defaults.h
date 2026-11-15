@@ -64,8 +64,8 @@ constexpr int defaultControlParam[NUM_CONTROLS] = {
 // has swaps over to it. Names show in big text, so ten characters at most. Add or reorder freely.
 struct KnobSet
 {
-  const char *name;
-  int params[NUM_CONTROLS / 2];
+    const char *name;
+    int params[NUM_CONTROLS / 2];
 };
 constexpr KnobSet knobSets[] = {
     {"Amp Env", {PARAM_ATTACK, PARAM_DECAY, PARAM_SUSTAIN, PARAM_RELEASE}},
@@ -163,6 +163,12 @@ constexpr int MIDI_FIRST_NOTE = 48;
 // What the onboard keys and knobs send over USB MIDI. Incoming notes play on any channel.
 constexpr int MIDI_CHANNEL = 1;
 constexpr int MIDI_VELOCITY = 100;
+
+// --- Output ---
+
+// Mono puts the whole mix on the left output and leaves the right silent, for a mono amp or input.
+// Settings turns it on and off.
+constexpr bool DEFAULT_MONO_OUT = false;
 
 // --- Encoder LED ---
 

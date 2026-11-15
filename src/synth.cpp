@@ -148,7 +148,8 @@ AudioEffectFade delayFade1; //xy=1850,560
 AudioMixer4 delayTaps; //xy=2020,700
 // The dry sound and the delay are mixed in pannedMix (ch0 dry, ch1 delay) and panned together;
 // the reverb stays spread across both sides. outMixLeft and outMixRight, a side each: ch0 the
-// panned dry and delay, ch1 the reverb.
+// panned dry and delay, ch1 the reverb. outMixLeft also takes the right side's two, on ch2 and ch3,
+// for mono.
 AudioMixer4 pannedMix; //xy=1700,450
 AudioEffectPan panner; //xy=1850,450
 AudioMixer4 outMixLeft; //xy=1850,400
@@ -267,6 +268,8 @@ AudioConnection patchCordPannedLeft(panner, 0, outMixLeft, 0);
 AudioConnection patchCordPannedRight(panner, 1, outMixRight, 0);
 AudioConnection patchCordReverbLeft(plateReverb, 0, outMixLeft, 1);
 AudioConnection patchCordReverbRight(plateReverb, 1, outMixRight, 1);
+AudioConnection patchCordMonoPanned(panner, 1, outMixLeft, 2);
+AudioConnection patchCordMonoReverb(plateReverb, 1, outMixLeft, 3);
 AudioConnection patchCordDelayIn(amp1, 0, delayFeedback, 0);
 AudioConnection patchCordDelayLimiter(delayFeedback, 0, delayLimiter, 0);
 AudioConnection patchCordDelayLine(delayLimiter, 0, delayLine, 0);
@@ -655,6 +658,8 @@ void synthBegin()
   delayLine.delay(DELAY_HISTORY_TAP, DELAY_MAX_MS);
 }
 
+bool monoOut = DEFAULT_MONO_OUT;
+
 AudioSynthWaveform *const lfos[NUM_LFOS] = {&lfo1, &lfo2};
 uint32_t lfoLastPeakMs[NUM_LFOS] = {};
 
@@ -786,9 +791,18 @@ void synthUpdate()
   const float delayMix = delayMixFromParam(soundValues[PARAM_DELAY_MIX]);
   pannedMix.gain(0, (1.0f - 0.5f * reverbMix) * (1.0f - 0.5f * delayMix));
   pannedMix.gain(1, delayMix);
-  panner.pan(panFromParam(soundValues[PARAM_PAN]));
-  outMixLeft.gain(1, reverbMix);
-  outMixRight.gain(1, reverbMix);
+  // In mono, both sides average into the left and the right is silent. Pan does nothing there, so
+  // it stays centered and the level matches stereo.
+  panner.pan(monoOut ? 0.0f : panFromParam(soundValues[PARAM_PAN]));
+  const float leftLevel = monoOut ? 0.5f : 1.0f;
+  const float crossLevel = monoOut ? 0.5f : 0.0f;
+  const float rightLevel = monoOut ? 0.0f : 1.0f;
+  outMixLeft.gain(0, leftLevel);
+  outMixLeft.gain(1, leftLevel * reverbMix);
+  outMixLeft.gain(2, crossLevel);
+  outMixLeft.gain(3, crossLevel * reverbMix);
+  outMixRight.gain(0, rightLevel);
+  outMixRight.gain(1, rightLevel * reverbMix);
 
   updateDelayTime(delayMsFromParam(soundValues[PARAM_DELAY_TIME]));
   delayFeedback.gain(1, 0.5f * delayFeedbackFromParam(soundValues[PARAM_DELAY_FEEDBACK])); // see buildDelayLimiter()

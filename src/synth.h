@@ -27,6 +27,11 @@ void synthBegin();
 // Applies the current params and LFOs to the audio objects. Call every loop.
 void synthUpdate();
 
+// Whether the whole mix goes out the left channel, with the right silent; set from Settings. It
+// suits any mono hookup, including a stereo cable into a balanced input, which hears left minus
+// right and would cancel anything sent to both.
+extern bool monoOut;
+
 // When an LFO (0 or 1) last peaked, in millis(), or 0 if it hasn't yet. It shares the audio LFO's
 // rate but not its phase (see synthUpdate()).
 uint32_t synthLfoLastPeakMs(int lfo);
