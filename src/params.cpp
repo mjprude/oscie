@@ -35,6 +35,25 @@ int lfoDestFromKey(const char *key)
   return LFO_DEST_NONE;
 }
 
+const DriveTypeDef driveTypeDefs[NUM_DRIVE_TYPES] = {
+    {"Soft", "soft"},
+    {"Asym", "asym"},
+    {"Hard", "hard"},
+    {"Fold", "fold"},
+};
+
+int driveTypeFromKey(const char *key)
+{
+  for (int i = 0; i < NUM_DRIVE_TYPES; ++i)
+  {
+    if (strcmp(driveTypeDefs[i].key, key) == 0)
+    {
+      return i;
+    }
+  }
+  return -1;
+}
+
 int controlOwningParam(int param, int exceptControl)
 {
   for (int i = 0; i < NUM_CONTROLS; ++i)
@@ -424,6 +443,37 @@ float pulseWidthPercentFromParam(float value)
   return PULSE_WIDTH_MIN_PERCENT + value * (PULSE_WIDTH_MAX_PERCENT - PULSE_WIDTH_MIN_PERCENT);
 }
 
+float drivePercentFromParam(float value)
+{
+  return value * 100.0f;
+}
+
+float paramFromDrivePercent(float percent)
+{
+  return percent / 100.0f;
+}
+
+void formatDrive(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, drivePercentFromParam(value), 0, "%");
+}
+
+// Exponential, like the cutoff.
+float toneHzFromParam(float value)
+{
+  return TONE_MIN_HZ * powf(TONE_MAX_HZ / TONE_MIN_HZ, value);
+}
+
+float paramFromToneHz(float hz)
+{
+  return logf(hz / TONE_MIN_HZ) / logf(TONE_MAX_HZ / TONE_MIN_HZ);
+}
+
+void formatTone(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, toneHzFromParam(value), 0, "Hz");
+}
+
 float paramFromPulseWidthPercent(float percent)
 {
   return (percent - PULSE_WIDTH_MIN_PERCENT) / (PULSE_WIDTH_MAX_PERCENT - PULSE_WIDTH_MIN_PERCENT);
@@ -517,6 +567,10 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Amt", "L2A", "LFO2-AMT", "LFO 2\nAMT", "lfo2_depth", SECTION_LFO2, paramFromLfoDepthPercent(DEFAULT_LFO2_AMOUNT_PERCENT),
      lfoDepthPercentFromParam, paramFromLfoDepthPercent, formatLfoAmount},
 
+    {"Drive", "Drv", "DRIVE", "OUTPUT\nDRIVE", "drive", SECTION_EFFECTS, paramFromDrivePercent(DEFAULT_DRIVE_PERCENT),
+     drivePercentFromParam, paramFromDrivePercent, formatDrive},
+    {"Tone", "Ton", "TONE", "OUTPUT\nTONE", "tone", SECTION_EFFECTS, paramFromToneHz(DEFAULT_TONE_HZ),
+     toneHzFromParam, paramFromToneHz, formatTone},
     {"Reverb Mix", "Rvb", "REVERB-MIX", "REVERB\nMIX", "reverb", SECTION_EFFECTS, paramFromReverbMix(DEFAULT_REVERB_MIX),
      reverbMixFromParam, paramFromReverbMix, formatReverb},
     {"Room Size", "Rom", "REVB-ROOM", "REVERB\nROOM", "reverb_room", SECTION_EFFECTS, paramFromReverbRoom(DEFAULT_REVERB_ROOM),

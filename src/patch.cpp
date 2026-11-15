@@ -47,6 +47,7 @@ void patchDefaults(Patch &patch)
   }
   patch.wave[0] = '\0';
   memcpy(patch.lfoTargets, defaultLfoTargets, sizeof(patch.lfoTargets));
+  patch.driveType = DEFAULT_DRIVE_TYPE;
 }
 
 void patchSlotName(char *buf, size_t len, int slot)
@@ -149,6 +150,7 @@ bool savePatch(const char *name, const Patch &patch)
       file.printf("%s.target%d=%s\n", lfoPatchKeys[lfo], i + 1, lfoDestDefs[patch.lfoTargets[lfo][i]].key);
     }
   }
+  file.printf("drive_type=%s\n", driveTypeDefs[patch.driveType].key);
   file.close();
 
   // FAT can't rename over an existing file.
@@ -238,6 +240,14 @@ bool loadPatch(const char *name, Patch &patch)
     else if (strcmp(key, "wave") == 0)
     {
       strlcpy(patch.wave, value, sizeof(patch.wave));
+    }
+    else if (strcmp(key, "drive_type") == 0)
+    {
+      const int type = driveTypeFromKey(value);
+      if (type >= 0)
+      {
+        patch.driveType = type;
+      }
     }
     else if (lfoTargetFromKey(key, &lfo, &slot))
     {
@@ -347,6 +357,7 @@ void capturePatch(Patch &patch)
   memcpy(patch.controlParam, controlParam, sizeof(patch.controlParam));
   synthWaveText(patch.wave, sizeof(patch.wave));
   memcpy(patch.lfoTargets, lfoTargets, sizeof(patch.lfoTargets));
+  patch.driveType = driveType;
 }
 
 // The knobs stay where they are physically, so each one has to pick up its new value.
@@ -361,6 +372,7 @@ void applyPatch(const Patch &patch)
   }
   memcpy(controlParam, patch.controlParam, sizeof(controlParam));
   memcpy(lfoTargets, patch.lfoTargets, sizeof(lfoTargets));
+  driveType = patch.driveType;
   synthSetWaveText(patch.wave);
   allControlsNeedPickup();
 }
@@ -385,7 +397,7 @@ bool patchesDiffer(const Patch &a, const Patch &b)
     }
   }
   return memcmp(a.controlParam, b.controlParam, sizeof(a.controlParam)) != 0 || strcmp(a.wave, b.wave) != 0 ||
-         memcmp(a.lfoTargets, b.lfoTargets, sizeof(a.lfoTargets)) != 0;
+         memcmp(a.lfoTargets, b.lfoTargets, sizeof(a.lfoTargets)) != 0 || a.driveType != b.driveType;
 }
 
 void updateLastUsed()

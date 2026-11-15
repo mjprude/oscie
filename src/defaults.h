@@ -43,7 +43,9 @@ constexpr float DEFAULT_LFO1_AMOUNT_PERCENT = 5.0f; // 5% on the cutoff is 0.15 
 constexpr float DEFAULT_LFO2_RATE_HZ = 1.0f;
 constexpr float DEFAULT_LFO2_AMOUNT_PERCENT = 5.0f;
 
-// Effects. A mix of 0 is off.
+// Effects. A mix of 0 is off. Drive at 0 is the gentle saturation the mix has always had.
+constexpr float DEFAULT_DRIVE_PERCENT = 0.0f;
+constexpr float DEFAULT_TONE_HZ = 16000.0f; // the top of the range: as good as open
 constexpr float DEFAULT_REVERB_MIX = 0.0f;  // 0-1
 constexpr float DEFAULT_REVERB_ROOM = 0.5f; // 0-1: bigger rings on longer
 constexpr float DEFAULT_DELAY_TIME_MS = 300.0f;
@@ -76,6 +78,7 @@ constexpr KnobSet knobSets[] = {
     {"Effects", {PARAM_REVERB, PARAM_REVERB_ROOM, PARAM_DELAY_MIX, PARAM_DELAY_TIME}},
     {"Delay", {PARAM_DELAY_TIME, PARAM_DELAY_MIX, PARAM_DELAY_FEEDBACK, PARAM_PAN}},
     {"Live", {PARAM_CUTOFF, PARAM_RESONANCE, PARAM_LFO1_RATE, PARAM_LFO1_AMOUNT}},
+    {"Drive", {PARAM_DRIVE, PARAM_TONE, PARAM_CUTOFF, PARAM_RESONANCE}},
 };
 
 // Where each LFO goes, LFO 1 then LFO 2: LFO_DEST_CUTOFF, LFO_DEST_PITCH and so on, or
@@ -103,6 +106,15 @@ constexpr float RESONANCE_MIN = 0.7f;
 constexpr float RESONANCE_MAX = 5.0f;
 // How far the filter envelope can open the cutoff, at full Env Amount.
 constexpr float FILTER_ENV_OCTAVES = 6.0f;
+
+// Drive's gain into its curve, exponential across the knob. Its bottom is the gentle saturation the
+// mix has always had; the mix reaches about an eighth of full scale per note, so it needs a lot.
+constexpr float DRIVE_MIN_GAIN = 1.0f;
+constexpr float DRIVE_MAX_GAIN = 40.0f;
+// Tone: a low-pass on the whole mix after Drive, exponential. It takes the fizz off Drive, and
+// darkens the sound with Drive off too.
+constexpr float TONE_MIN_HZ = 500.0f;
+constexpr float TONE_MAX_HZ = 16000.0f;
 
 constexpr float OCTAVE_RANGE = 2.0f;       // octaves either way
 constexpr float DETUNE_MAX_CENTS = 100.0f; // from 0
@@ -155,6 +167,16 @@ constexpr float DELAY_LIMITER_KNEE = 0.7f;
 constexpr float REVERB_DAMPING = 0.75f;
 // Level into the reverb. Its output is as loud as its input, give or take.
 constexpr float REVERB_SEND_GAIN = 1.0f;
+
+// Drive's curve, which Settings can change (DRIVE_SOFT, DRIVE_ASYM, DRIVE_HARD or DRIVE_FOLD; see
+// DriveType).
+constexpr int DEFAULT_DRIVE_TYPE = DRIVE_ASYM;
+// How lopsided Asym is: the curve's center moves this far up tanh. 0 is the same as Soft.
+constexpr float DRIVE_ASYMMETRY = 0.5f;
+// How much Drive turns its level down as it turns its gain up, so it isn't also a volume
+// knob: the curve's peak comes down by gain^-this. 0 leaves the peak at full scale, where quiet
+// parts get much louder; 1 keeps quiet parts as loud as they were, where loud ones get quieter.
+constexpr float DRIVE_LEVEL_COMPENSATION = 0.6f;
 
 // --- Keyboard and MIDI ---
 

@@ -126,7 +126,9 @@ AudioEffectEnvelope envelope6; //xy=760,665
 AudioMixer4 voiceMixA; //xy=930,280
 AudioMixer4 voiceMixB; //xy=930,590
 AudioMixer4 voiceMixMain; //xy=1090,435
+// Drive: the whole mix through a waveshaper, then toneFilter, the Tone low-pass.
 AudioEffectWaveshaper waveshape1; //xy=1250,435
+AudioFilterBiquad toneFilter; //xy=1250,480
 // Tremolo: the mix multiplied by tremoloMod: ch0 a steady level, ch1 LFO 1, ch2 LFO 2.
 AudioMixer4 tremoloMod; //xy=1090,560
 AudioEffectMultiply tremolo; //xy=1250,520
@@ -256,7 +258,8 @@ AudioConnection patchCordPwmDetune6(pwmMod2, 0, detune6, 1);
 AudioConnection patchCordTremoloDc(constantOne, 0, tremoloMod, 0);
 AudioConnection patchCordTremoloLfo1(lfo1, 0, tremoloMod, 1);
 AudioConnection patchCordTremoloLfo2(lfo2, 0, tremoloMod, 2);
-AudioConnection patchCord22(waveshape1, 0, tremolo, 0);
+AudioConnection patchCord22(waveshape1, 0, toneFilter, 0);
+AudioConnection patchCordToneFilter(toneFilter, 0, tremolo, 0);
 AudioConnection patchCordTremoloMod(tremoloMod, 0, tremolo, 1);
 AudioConnection patchCordTremolo(tremolo, 0, amp1, 0);
 AudioConnection patchCord25(amp1, reverbSend);
@@ -591,17 +594,69 @@ int osc2Semitones(float value)
   return current;
 }
 
-// A gentle saturation on the voice mix: tanh(x), scaled so full scale stays full scale.
-void buildSaturationCurve()
+int driveType = DEFAULT_DRIVE_TYPE;
+
+// Drive's curve before scaling, by type (see DriveType).
+float driveShape(int type, float x)
 {
-  constexpr int TABLE_SIZE = 257;
+  switch (type)
+  {
+  case DRIVE_ASYM:
+    return tanhf(x + DRIVE_ASYMMETRY) - tanhf(DRIVE_ASYMMETRY);
+  case DRIVE_HARD:
+    return constrain(x, -1.0f, 1.0f);
+  case DRIVE_FOLD:
+    return sinf(x);
+  default:
+    return tanhf(x);
+  }
+}
+
+// Puts Drive's curve for gain on waveshape1: the shape across -gain to gain, scaled so its peak
+// is gain^-DRIVE_LEVEL_COMPENSATION (but no more than full scale). A small gain is as good as a
+// straight line.
+void setDriveCurve(int type, float gain)
+{
+  constexpr int TABLE_SIZE = 513; // a power of two plus one, as the waveshaper needs
   static float table[TABLE_SIZE];
+  float peak = 0.0f;
   for (int i = 0; i < TABLE_SIZE; i++)
   {
     const float x = ((float)i / (TABLE_SIZE - 1)) * 2.0f - 1.0f;
-    table[i] = tanhf(x) / tanhf(1.0f);
+    table[i] = driveShape(type, gain * x);
+    peak = max(peak, fabsf(table[i]));
   }
+  const float scale = min(1.0f, powf(gain, -DRIVE_LEVEL_COMPENSATION)) / peak;
+  for (int i = 0; i < TABLE_SIZE; i++)
+  {
+    table[i] *= scale;
+  }
+  // The waveshaper frees its old curve as it takes the new one, so the audio code mustn't be
+  // reading it meanwhile.
+  AudioNoInterrupts();
   waveshape1.shape(table, TABLE_SIZE);
+  AudioInterrupts();
+}
+
+// Rebuilds Drive's curve when its gain or type changes, ignoring knob noise.
+void updateDrive(float drive, float toneHz)
+{
+  static int lastType = -1;
+  static float lastGain = -1.0f;
+  static float lastToneHz = -1.0f;
+  const float gain = DRIVE_MIN_GAIN * powf(DRIVE_MAX_GAIN / DRIVE_MIN_GAIN, drive);
+  const bool typeChanged = driveType != lastType;
+  lastType = driveType;
+  if (typeChanged || fabsf(gain - lastGain) > 0.01f * gain)
+  {
+    setDriveCurve(driveType, gain);
+    lastGain = gain;
+  }
+  if (fabsf(toneHz - lastToneHz) > 0.01f * toneHz)
+  {
+    toneFilter.setLowpass(0, toneHz, 0.707f);
+    lastToneHz = toneHz;
+  }
 }
 
 void synthBegin()
@@ -632,7 +687,7 @@ void synthBegin()
     voiceMixMain.gain(ch, 0.80f);
   }
 
-  buildSaturationCurve();
+  updateDrive(0.0f, TONE_MAX_HZ); // the waveshaper passes nothing until it has a curve
 
   constantOne.amplitude(1.0f);
   lfo1.begin(WAVEFORM_SINE);
@@ -804,6 +859,7 @@ void synthUpdate()
   outMixRight.gain(0, rightLevel);
   outMixRight.gain(1, rightLevel * reverbMix);
 
+  updateDrive(soundValues[PARAM_DRIVE], toneHzFromParam(soundValues[PARAM_TONE]));
   updateDelayTime(delayMsFromParam(soundValues[PARAM_DELAY_TIME]));
   delayFeedback.gain(1, 0.5f * delayFeedbackFromParam(soundValues[PARAM_DELAY_FEEDBACK])); // see buildDelayLimiter()
 

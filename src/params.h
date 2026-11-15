@@ -47,6 +47,8 @@ enum Param
   PARAM_LFO2_RATE,
   PARAM_LFO2_AMOUNT,
 
+  PARAM_DRIVE,
+  PARAM_TONE,
   PARAM_REVERB,
   PARAM_REVERB_ROOM,
   PARAM_DELAY_TIME,
@@ -93,6 +95,29 @@ extern int controlParam[NUM_CONTROLS];
 constexpr int NUM_LFOS = 2;
 constexpr int lfoRateParams[NUM_LFOS] = {PARAM_LFO1_RATE, PARAM_LFO2_RATE};
 constexpr int lfoAmountParams[NUM_LFOS] = {PARAM_LFO1_AMOUNT, PARAM_LFO2_AMOUNT};
+
+// How Drive bends the sound, set from Settings and saved in patches. Soft rounds the peaks off
+// (tanh); Asym does it more on one side than the other, which adds even harmonics; Hard clips them
+// flat; Fold folds them back down, so it grows metallic as it's driven.
+enum DriveType
+{
+  DRIVE_SOFT,
+  DRIVE_ASYM,
+  DRIVE_HARD,
+  DRIVE_FOLD,
+  NUM_DRIVE_TYPES
+};
+
+struct DriveTypeDef
+{
+  const char *name; // for Settings: "Drive " plus this
+  const char *key;  // saved in patches; never change it once patches use it
+};
+
+extern const DriveTypeDef driveTypeDefs[NUM_DRIVE_TYPES];
+
+// -1 if the key isn't one.
+int driveTypeFromKey(const char *key);
 
 // Where an LFO can go. Cutoff, the pitches and Amplitude are modulated at audio rate; Osc Mix and
 // Resonance are nudged in software each loop, which is smooth enough for those at LFO rates.
@@ -142,6 +167,8 @@ float octaveShiftFromParam(float value); // in octaves
 float cutoffHzFromParam(float value);
 float resonanceFromParam(float value);
 float filterEnvOctavesFromParam(float value);
+float drivePercentFromParam(float value); // 0 is the mix's usual gentle saturation
+float toneHzFromParam(float value);
 float reverbMixFromParam(float value);  // 0 when the reverb is bypassed
 float reverbRoomFromParam(float value); // the reverb's size, 0-1: longer tails
 float delayMsFromParam(float value);

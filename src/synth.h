@@ -32,6 +32,9 @@ void synthUpdate();
 // right and would cancel anything sent to both.
 extern bool monoOut;
 
+// Drive's curve, a DriveType; set from Settings and saved in patches.
+extern int driveType;
+
 // When an LFO (0 or 1) last peaked, in millis(), or 0 if it hasn't yet. It shares the audio LFO's
 // rate but not its phase (see synthUpdate()).
 uint32_t synthLfoLastPeakMs(int lfo);
