@@ -30,7 +30,10 @@ constexpr float DEFAULT_FILTER_SUSTAIN = 0.5f; // level, 0-1
 constexpr float DEFAULT_FILTER_RELEASE_MS = 200.0f;
 
 // Oscillators
-constexpr float DEFAULT_OCTAVE = 0.0f;     // octaves up or down
+constexpr float DEFAULT_OCTAVE = 0.0f;     // whole octaves up or down
+constexpr float DEFAULT_PITCH = 0.0f;      // octaves up or down, on top of Octave
+// Whether Pitch starts out transposing in whole semitones instead of bending smoothly (Settings).
+constexpr bool DEFAULT_PITCH_IN_SEMITONES = false;
 constexpr float DEFAULT_OSC2_LEVEL = 0.4f; // Osc Mix: 0 is all osc 1, 1 all osc 2
 constexpr float DEFAULT_OSC2_SEMITONES = 0.0f;
 constexpr float DEFAULT_DETUNE_CENTS = 3.0f;
@@ -118,7 +121,8 @@ constexpr float DRIVE_MAX_GAIN = 40.0f;
 constexpr float TONE_MIN_HZ = 500.0f;
 constexpr float TONE_MAX_HZ = 16000.0f;
 
-constexpr float OCTAVE_RANGE = 2.0f;       // octaves either way
+constexpr float OCTAVE_RANGE = 2.0f;       // whole octaves either way
+constexpr float PITCH_RANGE = 2.0f;        // octaves either way, smoothly
 constexpr float DETUNE_MAX_CENTS = 100.0f; // from 0
 // Square's pulse width. It stops short of 0 and 100%, where the oscillator goes silent.
 constexpr float PULSE_WIDTH_MIN_PERCENT = 5.0f;

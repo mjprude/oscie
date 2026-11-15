@@ -87,9 +87,16 @@ float releaseMsFromParam(float value)
   return RELEASE_MIN_MS + value * (RELEASE_MAX_MS - RELEASE_MIN_MS);
 }
 
-float octaveShiftFromParam(float value)
+int octavesFromParam(float value)
 {
-  return (value * 2.0f - 1.0f) * OCTAVE_RANGE;
+  return static_cast<int>(lroundf((value * 2.0f - 1.0f) * OCTAVE_RANGE));
+}
+
+bool pitchInSemitones = DEFAULT_PITCH_IN_SEMITONES;
+
+float pitchOctavesFromParam(float value)
+{
+  return (value * 2.0f - 1.0f) * PITCH_RANGE;
 }
 
 float cutoffHzFromParam(float value)
@@ -197,7 +204,19 @@ void formatRelease(char *buf, size_t len, float value)
 
 void formatOctave(char *buf, size_t len, float value)
 {
-  formatValue(buf, len, octaveShiftFromParam(value), 2, "", true);
+  formatValue(buf, len, octavesFromParam(value), 0, "", true);
+}
+
+void formatPitch(char *buf, size_t len, float value)
+{
+  if (pitchInSemitones)
+  {
+    formatValue(buf, len, lroundf(pitchOctavesFromParam(value) * 12.0f), 0, "st", true);
+  }
+  else
+  {
+    formatValue(buf, len, pitchOctavesFromParam(value), 2, "", true);
+  }
 }
 
 void formatFilterEnvAmount(char *buf, size_t len, float value)
@@ -348,9 +367,19 @@ float paramFromFilterEnvOctaves(float octaves)
   return octaves / FILTER_ENV_OCTAVES;
 }
 
-float paramFromOctaveShift(float octaves)
+float octavesFloatFromParam(float value)
+{
+  return static_cast<float>(octavesFromParam(value));
+}
+
+float paramFromOctaves(float octaves)
 {
   return (octaves / OCTAVE_RANGE + 1.0f) / 2.0f;
+}
+
+float paramFromPitchOctaves(float octaves)
+{
+  return (octaves / PITCH_RANGE + 1.0f) / 2.0f;
 }
 
 float paramFromOsc2Level(float level)
@@ -543,8 +572,10 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Release", "FRe", "FILT-REL", "FILTER\nRELEASE", "filter_release", SECTION_FILTER, paramFromReleaseMs(DEFAULT_FILTER_RELEASE_MS),
      releaseMsFromParam, paramFromReleaseMs, formatRelease},
 
-    {"Octave", "Oct", "OCTAVE", "OSC\nOCTAVE", "octave", SECTION_OSCILLATORS, paramFromOctaveShift(DEFAULT_OCTAVE),
-     octaveShiftFromParam, paramFromOctaveShift, formatOctave},
+    {"Octave", "Oct", "OCTAVE", "OSC\nOCTAVE", "octave", SECTION_OSCILLATORS, paramFromOctaves(DEFAULT_OCTAVE),
+     octavesFloatFromParam, paramFromOctaves, formatOctave},
+    {"Pitch", "Pch", "OSC-PITCH", "OSC\nPITCH", "pitch", SECTION_OSCILLATORS, paramFromPitchOctaves(DEFAULT_PITCH),
+     pitchOctavesFromParam, paramFromPitchOctaves, formatPitch},
     {"Osc Mix", "Mix", "OSC-MIX", "OSC\nMIX", "osc_mix", SECTION_OSCILLATORS, paramFromOsc2Level(DEFAULT_OSC2_LEVEL),
      osc2LevelFromParam, paramFromOsc2Level, formatOscMix},
     {"Osc 2 Tune", "Tun", "OSC2-TUNE", "OSC 2\nTUNE", "osc2_tune", SECTION_OSCILLATORS, paramFromOsc2Semitones(DEFAULT_OSC2_SEMITONES),

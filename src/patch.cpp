@@ -48,6 +48,7 @@ void patchDefaults(Patch &patch)
   patch.wave[0] = '\0';
   memcpy(patch.lfoTargets, defaultLfoTargets, sizeof(patch.lfoTargets));
   patch.driveType = DEFAULT_DRIVE_TYPE;
+  patch.pitchInSemitones = DEFAULT_PITCH_IN_SEMITONES;
 }
 
 void patchSlotName(char *buf, size_t len, int slot)
@@ -151,6 +152,7 @@ bool savePatch(const char *name, const Patch &patch)
     }
   }
   file.printf("drive_type=%s\n", driveTypeDefs[patch.driveType].key);
+  file.printf("pitch_mode=%s\n", patch.pitchInSemitones ? "semitones" : "bend");
   file.close();
 
   // FAT can't rename over an existing file.
@@ -248,6 +250,10 @@ bool loadPatch(const char *name, Patch &patch)
       {
         patch.driveType = type;
       }
+    }
+    else if (strcmp(key, "pitch_mode") == 0)
+    {
+      patch.pitchInSemitones = strcmp(value, "semitones") == 0;
     }
     else if (lfoTargetFromKey(key, &lfo, &slot))
     {
@@ -358,6 +364,7 @@ void capturePatch(Patch &patch)
   synthWaveText(patch.wave, sizeof(patch.wave));
   memcpy(patch.lfoTargets, lfoTargets, sizeof(patch.lfoTargets));
   patch.driveType = driveType;
+  patch.pitchInSemitones = pitchInSemitones;
 }
 
 // The knobs stay where they are physically, so each one has to pick up its new value.
@@ -376,6 +383,7 @@ void applyPatch(const Patch &patch, bool withLayout)
   }
   memcpy(lfoTargets, patch.lfoTargets, sizeof(lfoTargets));
   driveType = patch.driveType;
+  pitchInSemitones = patch.pitchInSemitones;
   synthSetWaveText(patch.wave);
   allControlsNeedPickup();
 }
@@ -400,7 +408,8 @@ bool patchesDiffer(const Patch &a, const Patch &b)
     }
   }
   return memcmp(a.controlParam, b.controlParam, sizeof(a.controlParam)) != 0 || strcmp(a.wave, b.wave) != 0 ||
-         memcmp(a.lfoTargets, b.lfoTargets, sizeof(a.lfoTargets)) != 0 || a.driveType != b.driveType;
+         memcmp(a.lfoTargets, b.lfoTargets, sizeof(a.lfoTargets)) != 0 || a.driveType != b.driveType ||
+         a.pitchInSemitones != b.pitchInSemitones;
 }
 
 void updateLastUsed()

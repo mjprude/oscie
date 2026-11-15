@@ -572,12 +572,14 @@ enum Setting
   SETTING_LFO_LED,
   SETTING_MONO,
   SETTING_DRIVE_TYPE,
+  SETTING_PITCH_MODE,
 };
 
 // Ten characters at most each, to fit the big text.
 char lfoLedLabel[12]; // "LED On"
 char monoLabel[12];   // "Mono On"
 char driveTypeLabel[12]; // "Drive Soft"
+char pitchModeLabel[12]; // "Pitch Bend"
 
 void showSettings(int select);
 
@@ -600,6 +602,10 @@ void onSettingsTap(int setting)
   {
     driveType = (driveType + 1) % NUM_DRIVE_TYPES;
   }
+  else if (setting == SETTING_PITCH_MODE)
+  {
+    pitchInSemitones = !pitchInSemitones;
+  }
   showSettings(setting);
 }
 
@@ -610,8 +616,10 @@ void showSettings(int select)
   snprintf(lfoLedLabel, sizeof(lfoLedLabel), "LED %s", lfoLedEnabled ? "On" : "Off");
   snprintf(monoLabel, sizeof(monoLabel), "Mono %s", monoOut ? "On" : "Off");
   snprintf(driveTypeLabel, sizeof(driveTypeLabel), "Drive %s", driveTypeDefs[driveType].name);
+  snprintf(pitchModeLabel, sizeof(pitchModeLabel), "Pitch %s", pitchInSemitones ? "Semi" : "Bend");
   const int items[] = {addListItem(lfoLedLabel, SETTING_LFO_LED), addListItem(monoLabel, SETTING_MONO),
-                       addListItem(driveTypeLabel, SETTING_DRIVE_TYPE)};
+                       addListItem(driveTypeLabel, SETTING_DRIVE_TYPE),
+                       addListItem(pitchModeLabel, SETTING_PITCH_MODE)};
   listSelected = items[select];
   addListItem("Back", LIST_BACK);
   showList();

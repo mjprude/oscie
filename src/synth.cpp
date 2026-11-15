@@ -581,17 +581,35 @@ void updateDelayTime(float ms)
   }
 }
 
-// Osc 2 Tune in semitones, with hysteresis so a knob resting on a boundary doesn't flip between
-// two pitches. The screen rounds plainly, so right at a boundary it can be one off.
+// target rounded to a whole step, with hysteresis so a knob resting on a boundary doesn't flip
+// between two steps. The screen rounds plainly, so right at a boundary it can be one off.
+int stickyRound(float target, int &current)
+{
+  if (fabsf(target - current) > 0.6f)
+  {
+    current = static_cast<int>(lroundf(target));
+  }
+  return current;
+}
+
 int osc2Semitones(float value)
 {
   static int current = 0;
-  const float target = value * 2.0f * OSC2_TUNE_RANGE - OSC2_TUNE_RANGE;
-  if (fabsf(target - current) > 0.6f)
-  {
-    current = osc2SemitonesFromParam(value);
-  }
-  return current;
+  return stickyRound(value * 2.0f * OSC2_TUNE_RANGE - OSC2_TUNE_RANGE, current);
+}
+
+int wholeOctaves(float value)
+{
+  static int current = 0;
+  return stickyRound((value * 2.0f - 1.0f) * OCTAVE_RANGE, current);
+}
+
+// Pitch in octaves: smooth, or in whole semitones when pitchInSemitones.
+float pitchOctaves(float value)
+{
+  static int semitones = 0;
+  const float octaves = pitchOctavesFromParam(value);
+  return pitchInSemitones ? stickyRound(octaves * 12.0f, semitones) / 12.0f : octaves;
 }
 
 int driveType = DEFAULT_DRIVE_TYPE;
@@ -835,7 +853,7 @@ void synthUpdate()
   float cutoff = cutoffHzFromParam(soundValues[PARAM_CUTOFF]);
   float reverbMix = reverbMixFromParam(soundValues[PARAM_REVERB]);
   const float room = reverbRoomFromParam(soundValues[PARAM_REVERB_ROOM]);
-  currentOctaveShift = octaveShiftFromParam(soundValues[PARAM_OCTAVE]);
+  currentOctaveShift = wholeOctaves(soundValues[PARAM_OCTAVE]) + pitchOctaves(soundValues[PARAM_PITCH]);
   currentOsc2Ratio = powf(2.0f, osc2Semitones(soundValues[PARAM_OSC2_TUNE]) / 12.0f) *
                      detuneRatioFromParam(soundValues[PARAM_DETUNE]);
 
