@@ -361,7 +361,7 @@ void capturePatch(Patch &patch)
 }
 
 // The knobs stay where they are physically, so each one has to pick up its new value.
-void applyPatch(const Patch &patch)
+void applyPatch(const Patch &patch, bool withLayout)
 {
   for (int i = 0; i < NUM_PARAMS; ++i)
   {
@@ -370,7 +370,10 @@ void applyPatch(const Patch &patch)
       paramValues[i] = patch.paramValues[i];
     }
   }
-  memcpy(controlParam, patch.controlParam, sizeof(controlParam));
+  if (withLayout)
+  {
+    memcpy(controlParam, patch.controlParam, sizeof(controlParam));
+  }
   memcpy(lfoTargets, patch.lfoTargets, sizeof(lfoTargets));
   driveType = patch.driveType;
   synthSetWaveText(patch.wave);

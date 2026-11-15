@@ -56,10 +56,12 @@ constexpr float DEFAULT_DELAY_FEEDBACK_PERCENT = 40.0f;
 constexpr float DEFAULT_PAN = 0.0f;         // -1 hard left, 0 center, 1 hard right
 constexpr float DEFAULT_VOLUME_DB = -10.0f; // down to -VOLUME_RANGE_DB
 
-// What each knob drives, S1-S4 then P1-P4, until a patch says otherwise.
+// What each knob drives, S1-S4 then P1-P4, until a patch says otherwise, and in the Default patch.
+// Decay is the amp envelope's odd one out: Sustain decides between a pad and a pluck, where Decay
+// only sets how long the fall takes.
 constexpr int defaultControlParam[NUM_CONTROLS] = {
-    PARAM_ATTACK, PARAM_DECAY, PARAM_RELEASE, PARAM_OCTAVE,
-    PARAM_CUTOFF, PARAM_RESONANCE, PARAM_REVERB, PARAM_LFO1_RATE};
+    PARAM_ATTACK, PARAM_SUSTAIN, PARAM_RELEASE, PARAM_OCTAVE,
+    PARAM_CUTOFF, PARAM_RESONANCE, PARAM_REVERB, PARAM_DRIVE};
 
 // The Sliders and Knobs pages' sets, each four params to put on the sliders (S1-S4, left to right) or the pots
 // (P1-P4: top left, top right, bottom left, bottom right) in one go. A param another knob already

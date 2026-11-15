@@ -57,6 +57,7 @@ bool listHeadings[MAX_LIST_ITEMS];
 int listValues[MAX_LIST_ITEMS];
 int listCount = 0;
 int listSelected = 0;
+uint32_t listTimeoutMs = MENU_TIMEOUT_MS; // closes to the face after this long without input
 void (*listOnTap)(int value) = nullptr;
 void (*listOnLongPress)(int value) = nullptr; // optional; fires as soon as the press is long enough
 
@@ -76,6 +77,7 @@ void beginList(const char *title, void (*onTap)(int value))
   listOnTap = onTap;
   listCount = 0;
   listSelected = 0;
+  listTimeoutMs = MENU_TIMEOUT_MS;
   listOnLongPress = nullptr;
   listHeldControl = -1;
   listIgnoreRelease = false;
@@ -257,13 +259,54 @@ void openKnobsPage()
 }
 
 // --- Patches page ---
-// Every slot, saved ones marked. Tapping a saved slot loads it, tapping an empty one saves the
-// current sound there, and a long press on a saved one offers to overwrite it.
+// Default, then every slot, saved ones marked. Tapping Default or a saved slot loads its sound,
+// then offers its knob layout too; tapping an empty one saves the current sound there, and a long
+// press on a saved one offers to overwrite it.
+
+constexpr int DEFAULT_PATCH = 0; // its list value: slot 0 isn't a slot
 
 bool patchSlotSaved[NUM_PATCH_SLOTS + 1];
 int currentPatchSlot = 0; // the last slot loaded or saved, 0 for none
 
 void showPatches();
+
+enum LayoutChoice
+{
+  LAYOUT_KEEP,
+  LAYOUT_LOAD,
+};
+
+int loadedLayout[NUM_CONTROLS]; // the knob layout of the patch just loaded, until it's chosen
+
+void onLayoutTap(int choice)
+{
+  closeMenu();
+  if (choice == LAYOUT_LOAD)
+  {
+    memcpy(controlParam, loadedLayout, sizeof(controlParam));
+    screenShowLayoutFor(PATCH_LAYOUT_MS);
+  }
+}
+
+// Whether to take the loaded patch's knob layout as well. Keeping the knobs as they are is the
+// default, and what a timeout or a long press does.
+void showLayoutChoice(int slot)
+{
+  static char title[12];
+  if (slot == DEFAULT_PATCH)
+  {
+    strlcpy(title, "Default", sizeof(title));
+  }
+  else
+  {
+    snprintf(title, sizeof(title), "Loaded %02d", slot);
+  }
+  beginList(title, onLayoutTap);
+  listTimeoutMs = MENU_TITLE_TIMEOUT_MS;
+  addListItem("Keep knobs", LAYOUT_KEEP);
+  addListItem("Load knobs", LAYOUT_LOAD);
+  showList();
+}
 
 void loadPatchSlot(int slot)
 {
@@ -272,15 +315,25 @@ void loadPatchSlot(int slot)
   char line[24];
   patchSlotName(name, sizeof(name), slot);
   snprintf(line, sizeof(line), "Slot %02d", slot);
-  if (!loadPatch(name, patch))
+  if (slot == DEFAULT_PATCH)
+  {
+    patchDefaults(patch);
+    strlcpy(line, "Default", sizeof(line));
+  }
+  else if (!loadPatch(name, patch))
   {
     showMessage("Failed", line);
     return;
   }
-  applyPatch(patch);
+  applyPatch(patch, false);
   currentPatchSlot = slot;
-  showMessage("Loaded", line);
-  screenShowLayoutFor(MENU_MESSAGE_MS + PATCH_LAYOUT_MS);
+  if (memcmp(patch.controlParam, controlParam, sizeof(controlParam)) == 0)
+  {
+    showMessage("Loaded", line);
+    return;
+  }
+  memcpy(loadedLayout, patch.controlParam, sizeof(loadedLayout));
+  showLayoutChoice(slot);
 }
 
 void savePatchSlot(int slot)
@@ -328,7 +381,7 @@ void onPatchTap(int slot)
   {
     returnToStop();
   }
-  else if (patchSlotSaved[slot])
+  else if (slot == DEFAULT_PATCH || patchSlotSaved[slot])
   {
     loadPatchSlot(slot);
   }
@@ -360,7 +413,8 @@ void showPatches()
   beginList("Patches", onPatchTap);
   listOnLongPress = onPatchLongPress;
   addListItem("Back", LIST_BACK);
-  listSelected = 1;
+  addListItem("Default", DEFAULT_PATCH);
+  listSelected = 2;
   for (int slot = 1; slot <= NUM_PATCH_SLOTS; ++slot)
   {
     snprintf(labels[slot], sizeof(labels[slot]), patchSlotSaved[slot] ? "%02d saved" : "%02d", slot);
@@ -804,7 +858,7 @@ void updateMenu(const ControlsInput &input)
         closeMenu();
       }
     }
-    else if (millis() - menuChangedMs >= MENU_TIMEOUT_MS)
+    else if (millis() - menuChangedMs >= listTimeoutMs)
     {
       closeMenu();
     }

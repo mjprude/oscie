@@ -49,10 +49,10 @@ void patchSlotName(char *buf, size_t len, int slot);
 constexpr uint32_t PATCH_LAYOUT_MS = 5000;
 
 // The current sound (params, knob layout, wave pair, LFO targets, drive type) as a patch, and
-// back. Applying one leaves every knob needing pickup, since the knobs stay where they physically
-// are.
+// back, with or without its knob layout. Applying one leaves every knob needing pickup, since the
+// knobs stay where they physically are.
 void capturePatch(Patch &patch);
-void applyPatch(const Patch &patch);
+void applyPatch(const Patch &patch, bool withLayout = true);
 
 // last_used is the current sound, saved a few seconds after it stops changing and loaded at
 // startup. Call restoreLastUsed() once after patchesBegin(), and updateLastUsed() every loop.
