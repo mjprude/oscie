@@ -32,6 +32,10 @@ Read the existing tests in `tools/host-sim/tests/` first; `resonance_clipping.cp
 - **A missing core function or macro** (e.g. `random`, `__disable_irq`): add it to `stub/Arduino.h` or `stub/AudioStream.h`.
 - **Undefined table symbols** (`AudioWaveformSine`, `step_table`): pass the `data_*.c` file that defines them. `run.sh` compiles `.c` files as C, because in C++ their `const` tables wouldn't link.
 
+## The whole synth
+
+For a question about the whole instrument (a patch's level through the reverb and delay, what the screen shows, how a control behaves), use the emulator in `tools/emulator/` instead. It runs the real firmware. `--hold`, `--record` and `--screenshot` let it play, record and capture the panel without anyone at the keyboard; see its README.
+
 ## Limits
 
 - No envelopes or effects run unless the test compiles them. Leaving one out is fine when it can't change the answer, but say so in the test's comment.
