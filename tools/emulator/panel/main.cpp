@@ -22,8 +22,8 @@
 
 namespace
 {
-constexpr int WIDTH = 980;
-constexpr int HEIGHT = 650;
+constexpr int WIDTH = 1000;
+constexpr int HEIGHT = 720;
 
 // --- Colors ---
 
@@ -31,16 +31,26 @@ struct Color
 {
   uint8_t r, g, b;
 };
-constexpr Color PANEL = {28, 30, 34};
-constexpr Color SECTION = {38, 41, 46};
-constexpr Color EDGE = {58, 62, 69};
-constexpr Color LABEL = {150, 156, 166};
-constexpr Color BRIGHT = {225, 228, 232};
-constexpr Color KNOB = {52, 55, 61};
-constexpr Color KNOB_TOP = {70, 74, 82};
-constexpr Color POINTER = {235, 238, 242};
-constexpr Color OLED_OFF = {6, 8, 12};
-constexpr Color OLED_ON = {170, 215, 255};
+constexpr Color CASE_GREY = {118, 124, 130};
+constexpr Color CASE_EDGE = {70, 74, 78};
+constexpr Color PCB_GREEN = {40, 116, 64};
+constexpr Color SILK = {232, 240, 233};
+constexpr Color SILK_DIM = {168, 206, 178};
+constexpr Color METAL = {168, 172, 176};
+constexpr Color SLOT = {22, 22, 22};
+constexpr Color KNOB_BLACK = {22, 22, 24};
+constexpr Color KNOB_WHITE = {238, 238, 234};
+constexpr Color CAP_BLACK = {18, 19, 22};
+constexpr Color CAP_BLACK_TOP = {36, 37, 41};
+constexpr Color CAP_CLEAR = {196, 204, 207};
+constexpr Color CAP_CLEAR_TOP = {222, 228, 230};
+constexpr Color STEM_RED = {218, 72, 66};
+constexpr Color MODULE_BLUE = {32, 62, 140};
+constexpr Color ENCODER_BLUE = {70, 122, 232};
+constexpr Color ENCODER_SHADE = {44, 86, 186};
+constexpr Color ENCODER_TOP = {96, 146, 244};
+constexpr Color OLED_GLASS = {4, 6, 10};
+constexpr Color OLED_ON = {175, 222, 255};
 constexpr Color ACCENT = {90, 170, 255};
 constexpr Color CLIP = {240, 70, 60};
 
@@ -65,9 +75,9 @@ void outlineRect(int x, int y, int w, int h, Color c)
   SDL_RenderDrawRect(renderer, &r);
 }
 
-void fillCircle(int cx, int cy, int radius, Color c)
+void fillCircle(int cx, int cy, int radius, Color c, uint8_t alpha = 255)
 {
-  setColor(c);
+  setColor(c, alpha);
   for (int dy = -radius; dy <= radius; dy++)
   {
     const int dx = static_cast<int>(sqrtf(static_cast<float>(radius * radius - dy * dy)));
@@ -134,17 +144,23 @@ void drawLines(int x, int y, const std::string &s, int scale, Color c)
 }
 
 // --- Layout ---
+//
+// Placed as on the real panel. Controls are numbered as the firmware does: S1-S4 are 0-3, P1-P4
+// are 4-7.
 
-constexpr int OLED_X = 44, OLED_Y = 52, OLED_SCALE = 3;
-constexpr int ENCODER_X = 548, ENCODER_Y = 140, ENCODER_R = 46;
-constexpr int POT_R = 34;
-const SDL_Point potCenters[4] = {{714, 92}, {870, 92}, {714, 206}, {870, 206}}; // P1-P4
-constexpr int SLIDER_TOP = 336, SLIDER_HEIGHT = 112;
-const int sliderX[4] = {84, 184, 284, 384}; // S1-S4
-constexpr int KEYS_X = 40, KEYS_Y = 506, KEY_W = 100, KEY_H = 124;
-constexpr int BLACK_W = 60, BLACK_H = 78;
+constexpr SDL_Rect CASE = {10, 10, WIDTH - 20, HEIGHT - 20};
+constexpr SDL_Rect PCB = {32, 32, WIDTH - 64, HEIGHT - 64};
+constexpr int INFO_X = 60, INFO_Y = 54;
+constexpr int TEENSY_X = 458, TEENSY_Y = 46, TEENSY_W = 58, TEENSY_H = 212;
+constexpr int OLED_X = 576, OLED_Y = 70, OLED_SCALE = 2;
+constexpr int ENCODER_X = 894, ENCODER_Y = 124, ENCODER_R = 36;
+constexpr int POT_R = 30;
+const SDL_Point potCenters[4] = {{766, 312}, {882, 312}, {766, 446}, {882, 446}}; // P1-P4
+constexpr int SLIDER_TOP = 268, SLIDER_HEIGHT = 186;
+const int sliderX[4] = {112, 198, 284, 370}; // S1-S4
+// The keys: clear ones along the bottom, black ones in a row above, between them.
+constexpr int WHITE_Y = 604, BLACK_Y = 520, KEY_SIZE = 66, KEY_PITCH = 90, FIRST_KEY_X = 140;
 
-// The keyboard's semitones from its lowest key, and where each sits.
 constexpr bool isBlack[host::NUM_KEYS] = {false, true, false, true, false, false, true, false,
                                           true, false, true, false, false, true, false};
 constexpr const char *computerKeys = "AWSEDFTGYHUJKOL"; // one per key, lowest first
@@ -156,33 +172,23 @@ SDL_Rect keyRect(int key)
   {
     whitesBefore += isBlack[k] ? 0 : 1;
   }
-  if (isBlack[key])
-  {
-    return {KEYS_X + whitesBefore * KEY_W - BLACK_W / 2, KEYS_Y, BLACK_W, BLACK_H};
-  }
-  return {KEYS_X + whitesBefore * KEY_W, KEYS_Y, KEY_W, KEY_H};
+  const int cx = FIRST_KEY_X + whitesBefore * KEY_PITCH - (isBlack[key] ? KEY_PITCH / 2 : 0);
+  return {cx - KEY_SIZE / 2, isBlack[key] ? BLACK_Y : WHITE_Y, KEY_SIZE, KEY_SIZE};
 }
 
 int keyAt(int x, int y)
 {
-  for (int pass = 0; pass < 2; pass++) // black keys sit on top
+  for (int k = 0; k < host::NUM_KEYS; k++)
   {
-    for (int k = 0; k < host::NUM_KEYS; k++)
+    const SDL_Rect r = keyRect(k);
+    if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
     {
-      if (isBlack[k] == (pass == 0))
-      {
-        const SDL_Rect r = keyRect(k);
-        if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
-        {
-          return k;
-        }
-      }
+      return k;
     }
   }
   return -1;
 }
 
-// Controls are numbered as the firmware does: S1-S4 are 0-3, P1-P4 are 4-7.
 int controlAt(int x, int y)
 {
   for (int i = 0; i < 4; i++)
@@ -191,7 +197,7 @@ int controlAt(int x, int y)
     {
       return 4 + i;
     }
-    if (abs(x - sliderX[i]) <= 22 && y >= SLIDER_TOP - 10 && y <= SLIDER_TOP + SLIDER_HEIGHT + 10)
+    if (abs(x - sliderX[i]) <= 26 && y >= SLIDER_TOP - 20 && y <= SLIDER_TOP + SLIDER_HEIGHT + 20)
     {
       return i;
     }
@@ -209,6 +215,7 @@ bool onScreen(int x, int y)
   return x >= OLED_X && x < OLED_X + host::SCREEN_WIDTH * OLED_SCALE && y >= OLED_Y &&
          y < OLED_Y + host::SCREEN_HEIGHT * OLED_SCALE;
 }
+
 
 // --- MIDI ---
 
@@ -278,7 +285,7 @@ void connectMidiSources()
     SInt32 id = 0;
     MIDIObjectGetIntegerProperty(source, kMIDIPropertyUniqueID, &id);
     // Not our own port, nor another emulator's, so two never feed each other.
-    if (id == midiOutId || endpointName(source) == "synth-101 emulator")
+    if (id == midiOutId || endpointName(source) == "oscie emulator" || endpointName(source) == "synth-101 emulator")
     {
       continue;
     }
@@ -293,13 +300,13 @@ void connectMidiSources()
 
 void midiBegin()
 {
-  if (MIDIClientCreate(CFSTR("synth-101 emulator"), nullptr, nullptr, &midiClient) != noErr)
+  if (MIDIClientCreate(CFSTR("oscie emulator"), nullptr, nullptr, &midiClient) != noErr)
   {
     fprintf(stderr, "No CoreMIDI; MIDI is off\n");
     return;
   }
   MIDIInputPortCreate(midiClient, CFSTR("in"), midiRead, nullptr, &midiInPort);
-  MIDISourceCreate(midiClient, CFSTR("synth-101 emulator"), &midiOutSource);
+  MIDISourceCreate(midiClient, CFSTR("oscie emulator"), &midiOutSource);
   MIDIObjectGetIntegerProperty(midiOutSource, kMIDIPropertyUniqueID, &midiOutId);
   host::setMidiOut(midiSend);
   connectMidiSources();
@@ -337,7 +344,7 @@ void writeWavHeader(FILE *f, uint32_t frames)
 std::string dataDir()
 {
   const char *home = getenv("HOME");
-  return std::string(home ? home : ".") + "/.synth-101-emulator";
+  return std::string(home ? home : ".") + "/.oscie-emulator";
 }
 
 // The knobs stay where they were left, as real ones would.
@@ -372,20 +379,256 @@ void saveKnobs()
 }
 
 // --- Drawing ---
+//
+// The panel as built: a green PCB in a grey case, the sliders on the left, the Teensy and its
+// audio shield in the middle, the OLED module and the encoder board along the top right, the pots
+// below them, and the keys in two rows along the bottom.
+
+void drawBoard()
+{
+  fillRect(0, 0, WIDTH, HEIGHT, {22, 23, 25});
+  fillRect(CASE.x, CASE.y, CASE.w, CASE.h, CASE_GREY);
+  outlineRect(CASE.x, CASE.y, CASE.w, CASE.h, CASE_EDGE);
+  fillRect(PCB.x, PCB.y, PCB.w, PCB.h, PCB_GREEN);
+  for (const SDL_Point screw : {SDL_Point{CASE.x + 12, CASE.y + 12}, SDL_Point{CASE.x + CASE.w - 12, CASE.y + 12},
+                                SDL_Point{CASE.x + 12, CASE.y + CASE.h - 12},
+                                SDL_Point{CASE.x + CASE.w - 12, CASE.y + CASE.h - 12}})
+  {
+    fillCircle(screw.x, screw.y, 6, METAL);
+    thickLine(screw.x - 4, screw.y, screw.x + 4, screw.y, 1.5f, CASE_EDGE);
+    thickLine(screw.x, screw.y - 4, screw.x, screw.y + 4, 1.5f, CASE_EDGE);
+  }
+}
+
+// The Teensy 4.1's pins, top to bottom down each side, as the board's silkscreen labels them.
+// Negative entries are power: GND, 3.3V, VIN.
+constexpr int PIN_GND = -1, PIN_3V3 = -2, PIN_VIN = -3;
+constexpr int HEADER_PINS = 24;
+constexpr int leftHeader[HEADER_PINS] = {PIN_GND, 0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10,
+                                         11,      12, PIN_3V3, 24, 25, 26, 27, 28, 29, 30, 31, 32};
+constexpr int rightHeader[HEADER_PINS] = {PIN_VIN, PIN_GND, PIN_3V3, 23, 22, 21, 20, 19, 18, 17, 16, 15,
+                                          14,      13,      PIN_GND, 41, 40, 39, 38, 37, 36, 35, 34, 33};
+
+float headerY(int i)
+{
+  return TEENSY_Y + 8 + i * (TEENSY_H - 16) / static_cast<float>(HEADER_PINS - 1);
+}
+
+// The board's breakout pads, a column each side of the Teensy, where the wires are soldered.
+constexpr float LEFT_PADS_X = TEENSY_X - 24, RIGHT_PADS_X = TEENSY_X + TEENSY_W + 24;
+
+// Where a pin's pad sits, and whether it's on the left. The first match, so GND is the top one.
+SDL_FPoint pinPoint(int pin, bool &left)
+{
+  for (int i = 0; i < HEADER_PINS; i++)
+  {
+    if (leftHeader[i] == pin || rightHeader[i] == pin)
+    {
+      left = leftHeader[i] == pin;
+      return {left ? LEFT_PADS_X : RIGHT_PADS_X, headerY(i)};
+    }
+  }
+  left = true;
+  return {static_cast<float>(TEENSY_X), static_cast<float>(TEENSY_Y)};
+}
+
+void drawTeensy()
+{
+  // The audio shield, wider, under the Teensy's top half.
+  fillRect(TEENSY_X - 14, TEENSY_Y + 8, TEENSY_W + 28, 118, {36, 128, 70});
+  outlineRect(TEENSY_X - 14, TEENSY_Y + 8, TEENSY_W + 28, 118, {24, 92, 50});
+  fillRect(TEENSY_X, TEENSY_Y, TEENSY_W, TEENSY_H, {28, 96, 56});
+  outlineRect(TEENSY_X, TEENSY_Y, TEENSY_W, TEENSY_H, {18, 64, 36});
+  for (int i = 0; i < HEADER_PINS; i++) // the header pins down each side
+  {
+    fillCircle(TEENSY_X + 5, static_cast<int>(headerY(i)), 2, {196, 170, 90});
+    fillCircle(TEENSY_X + TEENSY_W - 6, static_cast<int>(headerY(i)), 2, {196, 170, 90});
+  }
+  fillRect(TEENSY_X + TEENSY_W / 2 - 10, TEENSY_Y - 8, 20, 12, METAL); // USB
+  fillRect(TEENSY_X + 14, TEENSY_Y + 104, 30, 30, {18, 18, 20});      // the processor
+  fillRect(TEENSY_X + 16, TEENSY_Y + 166, 26, 32, {226, 226, 222});   // the SD card
+  fillRect(TEENSY_X + 16, TEENSY_Y + 166, 26, 9, {200, 50, 50});
+}
+
+// --- Wiring ---
+//
+// The hookup wire on the real board: each key and knob to the pin pins.h gives it, the OLED and
+// encoder to the I2C pins, and the power loop under the Teensy. Wires run square, in lanes side by
+// side, turning with rounded corners, and are toned toward the board's green so they sit behind
+// the controls.
+
+constexpr Color WIRE_WHITE = {236, 238, 236};
+constexpr Color WIRE_BLACK = {12, 14, 12};
+constexpr Color WIRE_BLUE = {60, 90, 210};
+constexpr Color WIRE_TEAL = {30, 150, 140};
+constexpr Color WIRE_RED = {214, 50, 44};
+constexpr Color WIRE_YELLOW = {236, 200, 40};
+constexpr float WIRE_TONE = 0.55f; // how much of the wire's own color shows over the board
+constexpr float WIRE_WIDTH = 2.5f;
+constexpr float CORNER_RADIUS = 7.0f;
+
+// A wire through these corners, each leg horizontal or vertical.
+void drawWire(std::initializer_list<SDL_FPoint> corners, Color c)
+{
+  const std::vector<SDL_FPoint> p(corners);
+  auto toward = [](SDL_FPoint from, SDL_FPoint to, float d) {
+    const float len = hypotf(to.x - from.x, to.y - from.y);
+    return len > 0 ? SDL_FPoint{from.x + (to.x - from.x) * d / len, from.y + (to.y - from.y) * d / len} : from;
+  };
+  std::vector<SDL_FPoint> path = {p.front()};
+  for (size_t i = 1; i + 1 < p.size(); i++)
+  {
+    // Round the corner: from a point short of it to a point past it, along a quarter circle.
+    const float in = hypotf(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+    const float out = hypotf(p[i + 1].x - p[i].x, p[i + 1].y - p[i].y);
+    const float r = std::min({CORNER_RADIUS, in / 2, out / 2});
+    const SDL_FPoint a = toward(p[i], p[i - 1], r), b = toward(p[i], p[i + 1], r);
+    for (int step = 0; step <= 6; step++)
+    {
+      const float t = step / 6.0f;
+      // A quadratic curve through the corner: close enough to an arc at this size.
+      path.push_back({(1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * p[i].x + t * t * b.x,
+                      (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * p[i].y + t * t * b.y});
+    }
+  }
+  path.push_back(p.back());
+
+  const Color toned = {static_cast<uint8_t>(PCB_GREEN.r + (c.r - PCB_GREEN.r) * WIRE_TONE),
+                       static_cast<uint8_t>(PCB_GREEN.g + (c.g - PCB_GREEN.g) * WIRE_TONE),
+                       static_cast<uint8_t>(PCB_GREEN.b + (c.b - PCB_GREEN.b) * WIRE_TONE)};
+  for (size_t i = 0; i + 1 < path.size(); i++)
+  {
+    if (path[i].x != path[i + 1].x || path[i].y != path[i + 1].y)
+    {
+      thickLine(path[i].x, path[i].y, path[i + 1].x, path[i + 1].y, WIRE_WIDTH, toned);
+    }
+  }
+}
+
+// The breakout pads beside the Teensy that the wires are soldered to.
+void drawHeaderPads()
+{
+  for (int i = 0; i < HEADER_PINS; i++)
+  {
+    for (const float x : {LEFT_PADS_X, RIGHT_PADS_X})
+    {
+      fillCircle(static_cast<int>(x), static_cast<int>(headerY(i)), 3, {196, 170, 90});
+      fillCircle(static_cast<int>(x), static_cast<int>(headerY(i)), 1, {30, 34, 30});
+    }
+  }
+}
+
+// Where a wire meets a key: the middle of its top edge. On the clear keys that's in the gap
+// between two black ones.
+SDL_FPoint keyPad(int key)
+{
+  const SDL_Rect r = keyRect(key);
+  return {r.x + r.w / 2.0f, r.y - 2.0f};
+}
+
+void drawWiring()
+{
+  bool left;
+  // Keys 0-4, from the top of the left header: out to a lane each, down, and along to the key.
+  // The farthest key takes the outermost lane and the highest run, so none cross.
+  for (int k = 0; k <= 4; k++)
+  {
+    const SDL_FPoint pin = pinPoint(host::keyPin(k), left), pad = keyPad(k);
+    const float laneX = 398 + k * 4.0f, laneY = 492 + k * 4.0f;
+    drawWire({pin, {laneX, pin.y}, {laneX, laneY}, {pad.x, laneY}, pad}, k % 2 ? WIRE_BLACK : WIRE_WHITE);
+  }
+  // Keys 5-9, from the bottom of the left header: under the Teensy, out below it, and down.
+  {
+    const float exitX[5] = {446, 455, 466, 478, 490};
+    const float laneY[5] = {512, 0, 504, 498, 492};
+    for (int k = 5; k <= 9; k++)
+    {
+      const SDL_FPoint pin = pinPoint(host::keyPin(k), left), pad = keyPad(k);
+      const float x = exitX[k - 5];
+      if (k == 6) // straight down to the black key below
+      {
+        drawWire({pin, {pad.x, pin.y}, pad}, WIRE_BLACK);
+      }
+      else
+      {
+        drawWire({pin, {x, pin.y}, {x, laneY[k - 5]}, {pad.x, laneY[k - 5]}, pad}, k % 2 ? WIRE_BLACK : WIRE_WHITE);
+      }
+    }
+  }
+  // Keys 10-14, from the bottom of the right header: out to a lane each, down, and along.
+  for (int k = 10; k <= 14; k++)
+  {
+    const SDL_FPoint pin = pinPoint(host::keyPin(k), left), pad = keyPad(k);
+    const float laneX = 548 + (k - 10) * 4.0f, laneY = 508 - (k - 10) * 4.0f;
+    drawWire({pin, {laneX, pin.y}, {laneX, laneY}, {pad.x, laneY}, pad}, k % 2 ? WIRE_BLACK : WIRE_WHITE);
+  }
+  // Sliders: along from pins 24-27 and down to the wiper lug at the top of each fader.
+  for (int i = 0; i < 4; i++)
+  {
+    const SDL_FPoint pin = pinPoint(host::controlPin(i), left);
+    const SDL_FPoint lug = {sliderX[i] + 8.0f, SLIDER_TOP - 20.0f};
+    drawWire({pin, {lug.x, pin.y}, lug}, i % 2 ? WIRE_BLUE : WIRE_TEAL);
+  }
+  // Pots: out from pins 38-41 to a lane each, down, and across to the lugs. The right-hand pots'
+  // wires go over the top of the left-hand ones.
+  for (int i = 0; i < 4; i++)
+  {
+    const SDL_FPoint pin = pinPoint(host::controlPin(4 + i), left);
+    const SDL_Point c = potCenters[i];
+    const SDL_FPoint lug = {c.x - POT_R - 2.0f, static_cast<float>(c.y)};
+    const float laneX = 600 + i * 6.0f;
+    if (i % 2 == 0)
+    {
+      drawWire({pin, {laneX, pin.y}, {laneX, lug.y}, lug}, WIRE_BLUE);
+    }
+    else
+    {
+      const float over = c.y - POT_R - 14.0f, drop = lug.x - 12.0f;
+      drawWire({pin, {laneX, pin.y}, {laneX, over}, {drop, over}, {drop, lug.y}, lug}, WIRE_TEAL);
+    }
+  }
+  // The OLED on Wire1 (pins 16 and 17) with power from the right header, and on to the encoder.
+  const std::pair<int, Color> i2c[] = {
+      {PIN_3V3, WIRE_RED}, {PIN_GND, WIRE_BLACK}, {16, WIRE_YELLOW}, {17, WIRE_BLUE}};
+  for (int j = 0; j < 4; j++)
+  {
+    SDL_FPoint pin = pinPoint(i2c[j].first, left);
+    if (left) // power: take the right-hand header's
+    {
+      pin = {RIGHT_PADS_X, headerY(i2c[j].first == PIN_3V3 ? 2 : 1)};
+    }
+    const SDL_FPoint pad = {OLED_X - 12.0f, OLED_Y + 64.0f + j * 10};
+    const float laneX = pin.x + 6 + j * 4.0f;
+    drawWire({pin, {laneX, pin.y}, {laneX, pad.y}, pad}, i2c[j].second);
+    const float y = OLED_Y + 14.0f + j * 10;
+    drawWire({{OLED_X + host::SCREEN_WIDTH * OLED_SCALE + 12.0f, y}, {ENCODER_X - 36.0f, y}}, i2c[j].second);
+  }
+  // 3.3V from the left header round under the Teensy to the right header's ground.
+  const SDL_FPoint from = pinPoint(PIN_3V3, left);
+  const SDL_FPoint to = {RIGHT_PADS_X, headerY(14)};
+  drawWire({from, {from.x - 8, from.y}, {from.x - 8, TEENSY_Y + TEENSY_H + 10.0f},
+            {to.x - 6, TEENSY_Y + TEENSY_H + 10.0f}, {to.x - 6, to.y}, to},
+           WIRE_RED);
+}
+
 
 void drawScreen()
 {
   static uint8_t pixels[host::SCREEN_WIDTH * host::SCREEN_HEIGHT];
-  fillRect(OLED_X - 14, OLED_Y - 14, host::SCREEN_WIDTH * OLED_SCALE + 28, host::SCREEN_HEIGHT * OLED_SCALE + 28,
-           {12, 13, 15});
-  fillRect(OLED_X, OLED_Y, host::SCREEN_WIDTH * OLED_SCALE, host::SCREEN_HEIGHT * OLED_SCALE, OLED_OFF);
+  const int glassW = host::SCREEN_WIDTH * OLED_SCALE, glassH = host::SCREEN_HEIGHT * OLED_SCALE;
+  fillRect(OLED_X - 12, OLED_Y - 22, glassW + 24, glassH + 36, MODULE_BLUE);
+  for (int i = 0; i < 7; i++) // the header along the top
+  {
+    fillCircle(OLED_X + 40 + i * 30, OLED_Y - 13, 3, {196, 170, 90});
+  }
+  fillRect(OLED_X - 3, OLED_Y - 3, glassW + 6, glassH + 6, {14, 16, 20});
+  fillRect(OLED_X, OLED_Y, glassW, glassH, OLED_GLASS);
   bool dimmed = false;
   if (!host::screen(pixels, dimmed))
   {
     return;
   }
-  const Color on = dimmed ? Color{85, 108, 128} : OLED_ON;
-  setColor(on);
+  setColor(dimmed ? Color{100, 120, 140} : OLED_ON);
   for (int y = 0; y < host::SCREEN_HEIGHT; y++)
   {
     for (int x = 0; x < host::SCREEN_WIDTH; x++)
@@ -407,113 +650,170 @@ Color ledColor(uint32_t rgb)
   return {lift((rgb >> 16) & 0xFF), lift((rgb >> 8) & 0xFF), lift(rgb & 0xFF)};
 }
 
-void drawEncoder(int position, bool pressed)
+// The LED lights the board around the encoder, as it does through the real one's PCB.
+void drawEncoderGlow()
 {
   const uint32_t led = host::encoderLed();
-  if (led)
+  if (!led)
   {
-    const Color c = ledColor(led);
-    fillCircle(ENCODER_X, ENCODER_Y, ENCODER_R + 9, c);
+    return;
   }
-  fillCircle(ENCODER_X, ENCODER_Y, ENCODER_R + 3, EDGE);
-  fillCircle(ENCODER_X, ENCODER_Y, ENCODER_R, pressed ? KNOB : KNOB_TOP);
-  // Twenty detents a turn.
-  const float angle = position * (2.0f * static_cast<float>(M_PI) / 20.0f) - static_cast<float>(M_PI) / 2;
-  thickLine(ENCODER_X + cosf(angle) * ENCODER_R * 0.35f, ENCODER_Y + sinf(angle) * ENCODER_R * 0.35f,
-            ENCODER_X + cosf(angle) * ENCODER_R * 0.85f, ENCODER_Y + sinf(angle) * ENCODER_R * 0.85f, 3, POINTER);
-  drawText(ENCODER_X, ENCODER_Y + ENCODER_R + 18, "ENCODER", 1, LABEL, true);
+  const Color c = ledColor(led);
+  for (int r = 90; r > ENCODER_R; r -= 3)
+  {
+    fillCircle(ENCODER_X, ENCODER_Y + 10, r, c, static_cast<uint8_t>(10 + (90 - r) / 2));
+  }
+}
+
+void drawEncoder(int position, bool pressed)
+{
+  fillRect(ENCODER_X - 36, ENCODER_Y - 30, 72, 76, MODULE_BLUE); // the encoder's breakout board
+  const int r = pressed ? ENCODER_R - 3 : ENCODER_R;
+  fillCircle(ENCODER_X, ENCODER_Y, r + 2, {30, 50, 110});
+  fillCircle(ENCODER_X, ENCODER_Y, r, ENCODER_BLUE);
+  // Knurling, turning with it: twenty detents a turn.
+  const float turn = position * (2.0f * static_cast<float>(M_PI) / 20.0f);
+  for (int i = 0; i < 20; i++)
+  {
+    const float a = turn + i * (2.0f * static_cast<float>(M_PI) / 20.0f);
+    thickLine(ENCODER_X + cosf(a) * r * 0.62f, ENCODER_Y + sinf(a) * r * 0.62f, ENCODER_X + cosf(a) * r,
+              ENCODER_Y + sinf(a) * r, 2, ENCODER_SHADE);
+  }
+  fillCircle(ENCODER_X, ENCODER_Y, static_cast<int>(r * 0.55f), ENCODER_TOP);
 }
 
 void drawPot(int control, SDL_Point c, bool active)
 {
   const float value = host::control(control);
-  fillCircle(c.x, c.y, POT_R + 3, active ? ACCENT : EDGE);
-  fillCircle(c.x, c.y, POT_R, KNOB_TOP);
+  if (active)
+  {
+    fillCircle(c.x, c.y, POT_R + 4, ACCENT);
+  }
+  fillCircle(c.x, c.y, POT_R, KNOB_BLACK);
+  for (int i = 0; i < 24; i++) // the skirt's ribs
+  {
+    const float a = i * (2.0f * static_cast<float>(M_PI) / 24.0f);
+    thickLine(c.x + cosf(a) * POT_R * 0.8f, c.y + sinf(a) * POT_R * 0.8f, c.x + cosf(a) * POT_R,
+              c.y + sinf(a) * POT_R, 1.5f, {48, 49, 52});
+  }
+  fillCircle(c.x, c.y, POT_R * 6 / 10, KNOB_WHITE);
   // 300 degrees of travel, from about seven o'clock to five o'clock.
-  const float angle = (static_cast<float>(M_PI) * (0.5f + 1.0f / 6.0f)) + value * static_cast<float>(M_PI) * 5.0f / 3.0f;
-  thickLine(c.x + cosf(angle) * POT_R * 0.2f, c.y + sinf(angle) * POT_R * 0.2f, c.x + cosf(angle) * POT_R * 0.9f,
-            c.y + sinf(angle) * POT_R * 0.9f, 3, POINTER);
+  const float angle =
+      (static_cast<float>(M_PI) * (0.5f + 1.0f / 6.0f)) + value * static_cast<float>(M_PI) * 5.0f / 3.0f;
+  thickLine(c.x, c.y, c.x + cosf(angle) * POT_R * 0.6f, c.y + sinf(angle) * POT_R * 0.6f, 3, KNOB_BLACK);
   char name[4];
   snprintf(name, sizeof(name), "P%d", control - 3);
-  drawText(c.x - POT_R - 16, c.y - POT_R, name, 1, LABEL);
-  drawLines(c.x, c.y + POT_R + 10, host::controlLabel(control), 1, BRIGHT);
+  drawText(c.x - POT_R - 18, c.y - POT_R, name, 1, SILK_DIM);
+  drawLines(c.x, c.y + POT_R + 8, host::controlLabel(control), 1, SILK);
 }
 
 void drawSlider(int control, int x, bool active)
 {
   const float value = host::control(control);
-  fillRect(x - 3, SLIDER_TOP, 6, SLIDER_HEIGHT, {14, 15, 17});
+  fillRect(x - 12, SLIDER_TOP - 18, 24, SLIDER_HEIGHT + 36, METAL);
+  outlineRect(x - 12, SLIDER_TOP - 18, 24, SLIDER_HEIGHT + 36, {110, 114, 118});
+  fillRect(x - 3, SLIDER_TOP - 8, 6, SLIDER_HEIGHT + 16, SLOT);
   const int thumbY = SLIDER_TOP + static_cast<int>((1.0f - value) * SLIDER_HEIGHT);
-  fillRect(x - 18, thumbY - 7, 36, 14, active ? ACCENT : KNOB_TOP);
-  fillRect(x - 18, thumbY - 1, 36, 2, POINTER);
+  if (active)
+  {
+    fillRect(x - 27, thumbY - 23, 54, 46, ACCENT);
+  }
+  fillRect(x - 24, thumbY - 20, 48, 40, KNOB_BLACK);
+  for (int y = thumbY - 16; y <= thumbY + 16; y += 6) // the cap's ridges
+  {
+    fillRect(x - 22, y, 44, 1, {44, 45, 48});
+  }
+  fillRect(x - 24, thumbY - 1, 48, 3, KNOB_WHITE);
   char name[4];
   snprintf(name, sizeof(name), "S%d", control + 1);
-  drawText(x, SLIDER_TOP - 22, name, 1, LABEL, true);
-  drawText(x, SLIDER_TOP + SLIDER_HEIGHT + 14, host::controlLabel(control), 1, BRIGHT, true);
+  drawText(x, SLIDER_TOP - 34, name, 1, SILK_DIM, true);
+  drawText(x, SLIDER_TOP + SLIDER_HEIGHT + 28, host::controlLabel(control), 1, SILK, true);
 }
 
 void drawKeys(const bool held[host::NUM_KEYS])
 {
-  static const char *noteNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-  for (int pass = 0; pass < 2; pass++)
+  for (int k = 0; k < host::NUM_KEYS; k++)
   {
-    for (int k = 0; k < host::NUM_KEYS; k++)
+    const SDL_Rect r = keyRect(k);
+    // A held key sinks into its switch.
+    const int inset = held[k] ? 4 : 0;
+    const SDL_Rect cap = {r.x + inset, r.y + inset, r.w - 2 * inset, r.h - 2 * inset};
+    fillRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, {28, 84, 46}); // the switch's footprint
+    if (isBlack[k])
     {
-      if (isBlack[k] != (pass == 1))
-      {
-        continue;
-      }
-      const SDL_Rect r = keyRect(k);
-      const Color face = held[k] ? ACCENT : (isBlack[k] ? Color{20, 21, 24} : Color{236, 236, 230});
-      fillRect(r.x, r.y, r.w, r.h, face);
-      outlineRect(r.x, r.y, r.w, r.h, {10, 10, 12});
-      const Color ink = isBlack[k] ? LABEL : Color{90, 92, 98};
-      drawText(r.x + r.w / 2, r.y + r.h - 22, std::string(1, computerKeys[k]), 2, ink, true);
-      const int note = host::keyNote(k);
-      if (note % 12 == 0)
-      {
-        drawText(r.x + r.w / 2, r.y + r.h - 42, std::string(noteNames[note % 12]) + std::to_string(note / 12 - 1),
-                 1, ink, true);
-      }
+      fillRect(cap.x, cap.y, cap.w, cap.h, held[k] ? Color{30, 50, 80} : CAP_BLACK);
+      fillRect(cap.x + 9, cap.y + 7, cap.w - 18, cap.h - 16, held[k] ? Color{50, 80, 130} : CAP_BLACK_TOP);
+    }
+    else
+    {
+      fillRect(cap.x, cap.y, cap.w, cap.h, held[k] ? Color{150, 190, 235} : CAP_CLEAR);
+      fillRect(cap.x + 8, cap.y + 6, cap.w - 16, cap.h - 14, held[k] ? Color{175, 210, 245} : CAP_CLEAR_TOP);
+      // The red switch stem showing through the clear cap.
+      const int cx = cap.x + cap.w / 2, cy = cap.y + cap.h / 2;
+      fillCircle(cx, cy, 11, STEM_RED);
+      fillRect(cx - 7, cy - 1, 14, 3, {170, 40, 40});
+      fillRect(cx - 1, cy - 7, 3, 14, {170, 40, 40});
+    }
+    const Color ink = isBlack[k] ? Color{150, 152, 158} : Color{90, 96, 100};
+    drawText(cap.x + 7, cap.y + 6, std::string(1, computerKeys[k]), 1, ink);
+    const int note = host::keyNote(k);
+    if (note % 12 == 0)
+    {
+      drawText(r.x + r.w / 2, r.y + r.h + 7, "C" + std::to_string(note / 12 - 1), 1, SILK_DIM, true);
     }
   }
 }
 
+// The instructions and MIDI status, printed on the board's top left as silkscreen.
 void drawInfo(float meterPeak, bool clipping)
 {
-  const int x = 500, y = 320;
-  fillRect(x - 16, y - 22, 456, 192, SECTION);
-  drawText(x, y, "OUTPUT", 1, LABEL);
-  const int meterW = 300;
-  fillRect(x + 60, y - 1, meterW, 9, {14, 15, 17});
+  const int x = INFO_X;
+  int y = INFO_Y;
+  drawText(x, y, "OSCIE", 2, SILK);
+  y += 28;
+  drawText(x, y, "OUTPUT", 1, SILK_DIM);
+  const int meterW = 240;
+  fillRect(x + 60, y - 1, meterW, 9, {20, 60, 34});
   const float db = 20.0f * log10f(std::max(meterPeak, 1e-5f));
   const float fill = std::clamp((db + 60.0f) / 60.0f, 0.0f, 1.0f);
-  fillRect(x + 60, y - 1, static_cast<int>(fill * meterW), 9, clipping ? CLIP : ACCENT);
-  drawText(x + 60 + meterW + 12, y, clipping ? "CLIP" : "", 1, CLIP);
-
-  std::string inputs = "MIDI IN  ";
-  if (sourceNames.empty())
+  fillRect(x + 60, y - 1, static_cast<int>(fill * meterW), 9, clipping ? CLIP : SILK);
+  if (clipping)
   {
-    inputs += "none";
+    drawText(x + 60 + meterW + 10, y, "CLIP", 1, CLIP);
   }
+  y += 20;
+
+  std::string inputs;
   for (size_t i = 0; i < sourceNames.size(); i++)
   {
     inputs += (i ? ", " : "") + sourceNames[i];
   }
-  if (inputs.size() > 70)
+  if (inputs.empty())
   {
-    inputs = inputs.substr(0, 67) + "...";
+    inputs = "none";
   }
-  drawText(x, y + 22, inputs, 1, LABEL);
-  drawText(x, y + 36, "MIDI OUT synth-101 emulator", 1, LABEL);
-  drawText(x, y + 50,
-           std::string("M        knobs follow CCs 1-8 from MIDI in: ") + (host::followMidiControls ? "on" : "off"), 1,
-           LABEL);
-  drawText(x, y + 72, "KEYS     A W S E D F T G Y H U J K O L", 1, LABEL);
-  drawText(x, y + 86, "ENCODER  scroll over it or the screen, or <- ->", 1, LABEL);
-  drawText(x, y + 100, "         click it, or hold Return, to press", 1, LABEL);
-  drawText(x, y + 114, "KNOBS    drag or scroll; shift for fine", 1, LABEL);
+  if (inputs.size() > 50)
+  {
+    inputs = inputs.substr(0, 47) + "...";
+  }
+  const std::pair<const char *, std::string> lines[] = {
+      {"MIDI IN", inputs},
+      {"MIDI OUT", "oscie emulator"},
+      {"M", std::string("knob CCs from MIDI in move knobs: ") + (host::followMidiControls ? "on" : "off")},
+      {"", ""},
+      {"KEYS", "A W S E D F T G Y H U J K O L"},
+      {"ENCODER", "scroll over it or the screen, or <- ->"},
+      {"", "click it, or hold Return, to press"},
+      {"KNOBS", "drag or scroll; shift for fine"},
+  };
+  for (const auto &line : lines)
+  {
+    drawText(x, y, line.first, 1, SILK_DIM);
+    drawText(x + 60, y, line.second, 1, SILK);
+    y += line.first[0] || !line.second.empty() ? 13 : 6;
+  }
 }
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -543,7 +843,7 @@ int main(int argc, char **argv)
     {
       fprintf(stderr,
               "usage: %s [--sd folder] [--record file.wav] [--screenshot file.bmp] [--hold keys]\n"
-              "  --sd          the folder that stands in for the SD card (default ~/.synth-101-emulator/sd)\n"
+              "  --sd          the folder that stands in for the SD card (default ~/.oscie-emulator/sd)\n"
               "  --record      write everything played to a WAV file\n"
               "  --screenshot  save the panel after 3 seconds, then quit\n"
               "  --hold        hold these computer keys from the start (e.g. ADG), for testing\n",
@@ -562,7 +862,7 @@ int main(int argc, char **argv)
   }
   mkdir(dataDir().c_str(), 0755);
   host::setSdRoot(sdRoot);
-  printf("synth-101 emulator. SD card: %s\n"
+  printf("oscie emulator. SD card: %s\n"
          "Serial commands (params, cpu, ...) go to the firmware from here.\n\n",
          sdRoot.c_str());
 
@@ -571,7 +871,7 @@ int main(int argc, char **argv)
     fprintf(stderr, "SDL: %s\n", SDL_GetError());
     return 1;
   }
-  SDL_Window *window = SDL_CreateWindow("synth-101", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WIDTH, HEIGHT,
+  SDL_Window *window = SDL_CreateWindow("oscie", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WIDTH, HEIGHT,
                                         SDL_WINDOW_ALLOW_HIGHDPI);
   renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
   SDL_RenderSetLogicalSize(renderer, WIDTH, HEIGHT);
@@ -606,6 +906,7 @@ int main(int argc, char **argv)
   SDL_PauseAudioDevice(audio, 0);
 
   bool keyHeldByKeyboard[host::NUM_KEYS] = {};
+  bool keyHeldByOption[host::NUM_KEYS] = {}; // --hold: kept down even when the window isn't focused
   int keyHeldByMouse = -1;
   int dragControl = -1;
   float dragStartValue = 0.0f;
@@ -630,7 +931,7 @@ int main(int argc, char **argv)
   auto updateKeys = [&] {
     for (int k = 0; k < host::NUM_KEYS; k++)
     {
-      host::setKeyDown(k, keyHeldByKeyboard[k] || keyHeldByMouse == k);
+      host::setKeyDown(k, keyHeldByKeyboard[k] || keyHeldByOption[k] || keyHeldByMouse == k);
     }
   };
   for (char c : heldAtStart)
@@ -638,7 +939,7 @@ int main(int argc, char **argv)
     const int k = keyIndex(SDLK_a + (toupper(c) - 'A'));
     if (k >= 0)
     {
-      keyHeldByKeyboard[k] = true;
+      keyHeldByOption[k] = true;
     }
   }
   updateKeys();
@@ -816,9 +1117,11 @@ int main(int argc, char **argv)
       clipUntil = SDL_GetTicks() + 1000;
     }
 
-    fillRect(0, 0, WIDTH, HEIGHT, PANEL);
-    fillRect(20, 20, WIDTH - 40, 264, SECTION);
-    fillRect(20, 298, 444, 192, SECTION);
+    drawBoard();
+    drawHeaderPads();
+    drawWiring();
+    drawTeensy();
+    drawEncoderGlow();
     drawScreen();
     drawEncoder(encoderTurns, encoderHeldByMouse || encoderHeldByKeyboard);
     for (int i = 0; i < 4; i++)
@@ -829,7 +1132,7 @@ int main(int argc, char **argv)
     bool held[host::NUM_KEYS];
     for (int k = 0; k < host::NUM_KEYS; k++)
     {
-      held[k] = keyHeldByKeyboard[k] || keyHeldByMouse == k;
+      held[k] = keyHeldByKeyboard[k] || keyHeldByOption[k] || keyHeldByMouse == k;
     }
     drawKeys(held);
     drawInfo(meterPeak, SDL_GetTicks() < clipUntil);

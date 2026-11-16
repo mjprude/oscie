@@ -1,4 +1,4 @@
-// The Audio library, for the Mac: the real objects synth-101 uses, plus stand-ins for the parts
+// The Audio library, for the Mac: the real objects the synth uses, plus stand-ins for the parts
 // that are hardware — the I2S output (the Mac's speakers), the USB audio output (silent) and the
 // SGTL5000 codec (its volume controls become gains on the output).
 #pragma once

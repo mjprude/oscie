@@ -1,4 +1,4 @@
-# Builds the synth-101 emulator: the firmware in src/ and the libraries it uses, unchanged, against
+# Builds the oscie emulator: the firmware in src/ and the libraries it uses, unchanged, against
 # the host core in core/, with the panel in panel/. Run from anywhere:
 #
 #   make -C tools/emulator          build
@@ -9,7 +9,7 @@
 ROOT := $(abspath ../..)
 HERE := $(abspath .)
 BUILD := $(ROOT)/.pio/emulator
-APP := $(BUILD)/synth-101-emulator
+APP := $(BUILD)/oscie-emulator
 
 PIO_HOME ?= $(or $(PLATFORMIO_CORE_DIR),$(HOME)/.platformio)
 TEENSY := $(PIO_HOME)/packages/framework-arduinoteensy

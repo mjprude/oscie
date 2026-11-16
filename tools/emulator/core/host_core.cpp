@@ -685,6 +685,16 @@ int host::keyNote(int key)
   return MIDI_FIRST_NOTE + key;
 }
 
+int host::keyPin(int key)
+{
+  return keyPins[key];
+}
+
+int host::controlPin(int control)
+{
+  return controlPins[control];
+}
+
 std::string host::controlLabel(int control)
 {
   const int param = controlParam[control];

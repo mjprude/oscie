@@ -1,4 +1,4 @@
-# synth-101 emulator
+# oscie emulator
 
 The synth as a Mac app: the firmware in `src/`, unchanged, running against a stand-in for the Teensy, with a panel to play it from.
 
@@ -13,9 +13,9 @@ It needs SDL2 (`brew install sdl2`), plus the libraries a `pio run` has already 
 - **Keys:** `A W S E D F T G Y H U J K O L` on the computer keyboard play the fifteen keys, C3 to D4, at full velocity as the real keys do. You can also click them, and drag across them for a glissando.
 - **Knobs:** drag the pots up and down, or scroll over them. Click or drag the sliders. Hold Shift for fine moves. The knobs stay where you leave them between runs.
 - **Encoder:** scroll over it or over the screen, or use ← →. Click it, or hold Return, to press it.
-- **MIDI:** it listens to every MIDI source on the Mac. Your Teensy's keys play it, and with `M` on (the default), the Teensy's knobs move the matching knobs on screen. It also shows up as a source named `synth-101 emulator`, sending what the real synth would send.
+- **MIDI:** it listens to every MIDI source on the Mac. Your Teensy's keys play it, and with `M` on (the default), the Teensy's knobs move the matching knobs on screen. It also shows up as a source named `oscie emulator`, sending what the real synth would send.
 - **Serial:** the terminal it runs in is the USB serial port, so `params`, `cpu`, `ls`, `save` and the rest work as on the hardware.
-- **Patches:** the SD card is the folder `~/.synth-101-emulator/sd`. Copy patches between it and the real card's `patches/` folder in either direction.
+- **Patches:** the SD card is the folder `~/.oscie-emulator/sd`. Copy patches between it and the real card's `patches/` folder in either direction.
 
 ## Options
 

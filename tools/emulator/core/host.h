@@ -28,6 +28,9 @@ uint32_t encoderLed(); // 0xRRGGBB
 // The OLED's pixels, row by row, 1 lit; false until the firmware first draws.
 bool screen(uint8_t pixels[SCREEN_WIDTH * SCREEN_HEIGHT], bool &dimmed);
 int keyNote(int key);
+// The Teensy pins each key and knob is wired to (pins.h), for drawing the wiring.
+int keyPin(int key);
+int controlPin(int control);
 std::string controlLabel(int control); // the param a knob drives, from the firmware's layout
 
 // Runs the audio graph for this many stereo frames, interleaved, -1 to 1.
