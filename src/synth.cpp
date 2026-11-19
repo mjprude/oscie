@@ -129,9 +129,12 @@ AudioEffectEnvelope envelope6; //xy=760,665
 AudioMixer4 voiceMixA; //xy=930,280
 AudioMixer4 voiceMixB; //xy=930,590
 AudioMixer4 voiceMixMain; //xy=1090,435
-// Drive: the whole mix through a waveshaper, then toneFilter, the Tone low-pass.
+// Drive: the whole mix through a waveshaper, then toneFilter, the Tone low-pass. It's a
+// state-variable filter, like the voices', so the LFOs can sweep it every sample through toneMod
+// (ch0 LFO 1, ch1 LFO 2); stepping a biquad's coefficients from the loop crackled.
 AudioEffectWaveshaper waveshape1; //xy=1250,435
-AudioFilterBiquad toneFilter; //xy=1250,480
+AudioMixer4 toneMod; //xy=1090,500
+AudioFilterStateVariable toneFilter; //xy=1250,480
 // Tremolo: the mix multiplied by tremoloMod: ch0 a steady level, ch1 LFO 1, ch2 LFO 2.
 AudioMixer4 tremoloMod; //xy=1090,560
 AudioEffectMultiply tremolo; //xy=1250,520
@@ -268,6 +271,9 @@ AudioConnection patchCordTremoloDc(constantOne, 0, tremoloMod, 0);
 AudioConnection patchCordTremoloLfo1(lfo1, 0, tremoloMod, 1);
 AudioConnection patchCordTremoloLfo2(lfo2, 0, tremoloMod, 2);
 AudioConnection patchCord22(waveshape1, 0, toneFilter, 0);
+AudioConnection patchCordToneLfo1(lfo1, 0, toneMod, 0);
+AudioConnection patchCordToneLfo2(lfo2, 0, toneMod, 1);
+AudioConnection patchCordToneMod(toneMod, 0, toneFilter, 1);
 AudioConnection patchCordToneFilter(toneFilter, 0, tremolo, 0);
 AudioConnection patchCordTremoloMod(tremoloMod, 0, tremolo, 1);
 AudioConnection patchCordTremolo(tremolo, 0, amp1, 0);
@@ -674,11 +680,10 @@ void setDriveCurve(int type, float gain)
 }
 
 // Rebuilds Drive's curve when its gain or type changes, ignoring knob noise.
-void updateDrive(float drive, float toneHz)
+void updateDrive(float drive)
 {
   static int lastType = -1;
   static float lastGain = -1.0f;
-  static float lastToneHz = -1.0f;
   const float gain = DRIVE_MIN_GAIN * powf(DRIVE_MAX_GAIN / DRIVE_MIN_GAIN, drive);
   const bool typeChanged = driveType != lastType;
   lastType = driveType;
@@ -687,35 +692,31 @@ void updateDrive(float drive, float toneHz)
     setDriveCurve(driveType, gain);
     lastGain = gain;
   }
-  if (fabsf(toneHz - lastToneHz) > 0.01f * toneHz)
-  {
-    toneFilter.setLowpass(0, toneHz, 0.707f);
-    lastToneHz = toneHz;
-  }
 }
 
-// The voice filter turns into full-scale noise when its cutoff gets too high for its damping. It's
-// a Chamberlin filter run twice a sample, stable only while f^2 + 2f/Q < 4, where f is
-// pi * cutoff / sample rate, and the library stops f at about 1.28 (around 18kHz), which needs a Q
-// of 1.09. This raises Q, when it has to, so the highest cutoff the envelope and LFOs can reach
-// stays stable.
+// The voice and Tone filters turn into full-scale noise when their cutoff gets too high for their
+// damping. Each is a Chamberlin filter run twice a sample, stable only while f^2 + 2f/Q < 4, where
+// f is pi * cutoff / sample rate, and the library stops f at about 1.28 (around 18kHz), which needs
+// a Q of 1.09. This raises Q, when it has to, so the highest cutoff the modulation can reach,
+// peakHz, stays stable.
 // What the voice filters were last given, for synthPrintFilter().
 float sentCutoffHz = 0.0f;
 float sentResonance = 0.0f;
 float sentPeakHz = 0.0f;
 
-float stableResonance(float resonance, float cutoffHz, float modOctaves)
+float stableResonance(float resonance, float peakHz)
 {
   constexpr float MAX_F = 1.282f; // AudioFilterStateVariable's cap
   // The library rounds the damping down, so the real edge sits a hair above the formula's (1.0885
   // against 1.0881 at the cap). 1% clears it; up to about 1.2 the output is the same as at 1.09.
   constexpr float MARGIN = 1.01f;
-  // The filter mixers clip at full scale, which is FILTER_ENV_OCTAVES.
-  const float peakHz = cutoffHz * powf(2.0f, min(modOctaves, FILTER_ENV_OCTAVES));
-  sentPeakHz = peakHz;
   const float f = min(MAX_F, (float)M_PI * peakHz / AUDIO_SAMPLE_RATE_EXACT);
   return max(resonance, MARGIN * 2.0f * f / (4.0f - f * f));
 }
+
+// How far the Tone filter's control input reaches at full scale: the whole span of the Tone knob,
+// so full LFO Amount swings it across the range, as it does the params nudged in software.
+const float TONE_OCTAVES = log2f(TONE_MAX_HZ / TONE_MIN_HZ);
 
 void synthPrintFilter(Print &out)
 {
@@ -742,6 +743,7 @@ void synthBegin()
     detuneOscillators[i]->frequencyModulation(LFO_PITCH_OCTAVES);
     voiceFilters[i]->octaveControl(FILTER_ENV_OCTAVES);
   }
+  toneFilter.octaveControl(TONE_OCTAVES);
   applyWaveCombo(waveComboIndex);
 
   for (int ch = 0; ch < 4; ++ch)
@@ -751,7 +753,7 @@ void synthBegin()
     voiceMixMain.gain(ch, 0.80f);
   }
 
-  updateDrive(0.0f, TONE_MAX_HZ); // the waveshaper passes nothing until it has a curve
+  updateDrive(0.0f); // the waveshaper passes nothing until it has a curve
 
   constantOne.amplitude(1.0f);
   lfo1.begin(WAVEFORM_SINE);
@@ -789,8 +791,8 @@ uint32_t synthLfoLastPeakMs(int lfo)
 
 void synthUpdate()
 {
-  // The LFOs. Cutoff, the pitches and Amplitude take the audio LFOs through their mod inputs; Osc
-  // Mix and Resonance are nudged here from a software phase at the same rate. The two aren't
+  // The LFOs. Cutoff, the pitches, Amplitude, PWM and Tone take the audio LFOs through their mod
+  // inputs; the rest are nudged here from a software phase at the same rate. The two aren't
   // phase-locked (an audio LFO can't be reset without a jump, which clicks), so they only share
   // a rate. The sound uses a copy of the values with the nudges, while the knobs, screen and
   // patches keep the unmodulated ones.
@@ -803,7 +805,19 @@ void synthUpdate()
   for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
   {
     float &phase = lfoPhase[lfo];
-    const float hz = lfoHzFromParam(paramValues[lfoRateParams[lfo]]);
+    float hz = lfoHzFromParam(paramValues[lfoRateParams[lfo]]);
+    float amount = paramValues[lfoAmountParams[lfo]];
+    // LFO 1 can swing LFO 2's Rate and Amount, so LFO 2 comes second. The rate never swings off,
+    // since an off LFO resets its phase.
+    if (lfo == 1)
+    {
+      if (hz > 0.0f)
+      {
+        const float rate = paramValues[lfoRateParams[lfo]] + 0.5f * lfoDepth[0][LFO_DEST_LFO2_RATE] * lfoValue[0];
+        hz = max(lfoHzFromParam(constrain(rate, 0.0f, 1.0f)), LFO_MIN_HZ);
+      }
+      amount = constrain(amount + 0.5f * lfoDepth[0][LFO_DEST_LFO2_AMOUNT] * lfoValue[0], 0.0f, 1.0f);
+    }
     if (hz > 0.0f)
     {
       const float previousPhase = phase;
@@ -827,7 +841,7 @@ void synthUpdate()
 
     for (int slot = 0; slot < NUM_LFO_TARGETS; ++slot)
     {
-      lfoDepth[lfo][lfoTargets[lfo][slot]] += lfoDepthFromParam(paramValues[lfoAmountParams[lfo]]);
+      lfoDepth[lfo][lfoTargets[lfo][slot]] += lfoDepthFromParam(amount);
     }
     lfoToOsc1.gain(lfo, lfoDepth[lfo][LFO_DEST_PITCH]);
     lfoToOsc2.gain(lfo, lfoDepth[lfo][LFO_DEST_PITCH] + lfoDepth[lfo][LFO_DEST_OSC2_PITCH]);
@@ -843,17 +857,30 @@ void synthUpdate()
     tremoloMod.gain(1 + lfo, 0.5f * lfoDepth[lfo][LFO_DEST_AMPLITUDE] * tremoloScale);
   }
 
+  // The params nudged in software, and their destinations. Each swings across its whole range at
+  // full Amount.
+  static constexpr struct
+  {
+    int param;
+    int dest;
+  } softwareTargets[] = {
+      {PARAM_OSC_MIX, LFO_DEST_OSC_MIX},
+      {PARAM_RESONANCE, LFO_DEST_RESONANCE},
+      {PARAM_PAN, LFO_DEST_PAN},
+      {PARAM_NOISE, LFO_DEST_NOISE},
+      {PARAM_FILTER_ENV_AMOUNT, LFO_DEST_FILTER_ENV_AMOUNT},
+  };
   float soundValues[NUM_PARAMS];
   memcpy(soundValues, paramValues, sizeof(soundValues));
-  for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
+  for (const auto &target : softwareTargets)
   {
-    soundValues[PARAM_OSC_MIX] += 0.5f * lfoDepth[lfo][LFO_DEST_OSC_MIX] * lfoValue[lfo];
-    soundValues[PARAM_RESONANCE] += 0.5f * lfoDepth[lfo][LFO_DEST_RESONANCE] * lfoValue[lfo];
-    soundValues[PARAM_PAN] += 0.5f * lfoDepth[lfo][LFO_DEST_PAN] * lfoValue[lfo];
+    float &value = soundValues[target.param];
+    for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
+    {
+      value += 0.5f * lfoDepth[lfo][target.dest] * lfoValue[lfo];
+    }
+    value = constrain(value, 0.0f, 1.0f);
   }
-  soundValues[PARAM_OSC_MIX] = constrain(soundValues[PARAM_OSC_MIX], 0.0f, 1.0f);
-  soundValues[PARAM_RESONANCE] = constrain(soundValues[PARAM_RESONANCE], 0.0f, 1.0f);
-  soundValues[PARAM_PAN] = constrain(soundValues[PARAM_PAN], 0.0f, 1.0f);
 
   // The pulse width, as the oscillators' shape input reads it: the param as a steady offset, and
   // each LFO swinging it up to LFO_PWM_DEPTH either way: osc 1 one way, osc 2 the other.
@@ -892,7 +919,9 @@ void synthUpdate()
   {
     modOctaves += lfoDepth[lfo][LFO_DEST_CUTOFF] * LFO_CUTOFF_OCTAVES;
   }
-  const float resonance = stableResonance(resonanceFromParam(soundValues[PARAM_RESONANCE]), cutoff, modOctaves);
+  // The filter mixers clip at full scale, which is FILTER_ENV_OCTAVES.
+  sentPeakHz = cutoff * powf(2.0f, min(modOctaves, FILTER_ENV_OCTAVES));
+  const float resonance = stableResonance(resonanceFromParam(soundValues[PARAM_RESONANCE]), sentPeakHz);
   sentCutoffHz = cutoff;
   sentResonance = resonance;
   for (int i = 0; i < NUM_VOICES; ++i)
@@ -934,7 +963,18 @@ void synthUpdate()
   outMixRight.gain(0, rightLevel);
   outMixRight.gain(1, rightLevel * reverbMix);
 
-  updateDrive(soundValues[PARAM_DRIVE], toneHzFromParam(soundValues[PARAM_TONE]));
+  updateDrive(soundValues[PARAM_DRIVE]);
+  // Tone: each LFO swings it up to half the knob's span either way at full Amount, as the params
+  // nudged in software swing theirs. Butterworth's Q, unless it has to go higher to stay stable.
+  const float toneHz = toneHzFromParam(soundValues[PARAM_TONE]);
+  float toneModOctaves = 0.0f;
+  for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
+  {
+    toneMod.gain(lfo, 0.5f * lfoDepth[lfo][LFO_DEST_TONE]);
+    toneModOctaves += 0.5f * lfoDepth[lfo][LFO_DEST_TONE] * TONE_OCTAVES;
+  }
+  toneFilter.frequency(toneHz);
+  toneFilter.resonance(stableResonance(0.707f, toneHz * powf(2.0f, min(toneModOctaves, TONE_OCTAVES))));
   updateDelayTime(delayMsFromParam(soundValues[PARAM_DELAY_TIME]));
   delayFeedback.gain(1, 0.5f * delayFeedbackFromParam(soundValues[PARAM_DELAY_FEEDBACK])); // see buildDelayLimiter()
 

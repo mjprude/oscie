@@ -21,6 +21,13 @@ static inline int32_t signed_multiply_32x16b(int32_t a, uint32_t b) {
 static inline int32_t signed_multiply_32x16t(int32_t a, uint32_t b) {
 	return (int32_t)(((int64_t)a * (int16_t)(b >> 16)) >> 16);
 }
+// smlawb/smlawt: the add wraps, as the instruction's does (it only sets the Q flag).
+static inline int32_t signed_multiply_accumulate_32x16b(int32_t sum, int32_t a, uint32_t b) {
+	return (int32_t)((uint32_t)sum + (uint32_t)signed_multiply_32x16b(a, b));
+}
+static inline int32_t signed_multiply_accumulate_32x16t(int32_t sum, int32_t a, uint32_t b) {
+	return (int32_t)((uint32_t)sum + (uint32_t)signed_multiply_32x16t(a, b));
+}
 static inline uint32_t pack_16b_16b(int32_t a, int32_t b) {
 	return ((uint32_t)a << 16) | ((uint32_t)b & 0xFFFF);
 }

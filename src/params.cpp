@@ -19,6 +19,11 @@ const LfoDestDef lfoDestDefs[NUM_LFO_DESTS] = {
     {"Resonance", "resonance"},
     {"PWM", "pulse_width"},
     {"Pan", "pan"},
+    {"Noise", "noise"},
+    {"Tone", "tone"},
+    {"Filter Env", "filter_env_amount"},
+    {"LFO2 Rate", "lfo2_rate"},
+    {"LFO2 Amt", "lfo2_depth"},
 };
 
 int lfoTargets[NUM_LFOS][NUM_LFO_TARGETS] = {};
@@ -33,6 +38,11 @@ int lfoDestFromKey(const char *key)
     }
   }
   return LFO_DEST_NONE;
+}
+
+bool lfoCanTarget(int lfo, int dest)
+{
+  return lfo == 0 || (dest != LFO_DEST_LFO2_RATE && dest != LFO_DEST_LFO2_AMOUNT);
 }
 
 const DriveTypeDef driveTypeDefs[NUM_DRIVE_TYPES] = {

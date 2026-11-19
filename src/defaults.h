@@ -121,7 +121,7 @@ constexpr float DRIVE_MIN_GAIN = 1.0f;
 constexpr float DRIVE_MAX_GAIN = 40.0f;
 // Tone: a low-pass on the whole mix after Drive, exponential. It takes the fizz off Drive, and
 // darkens the sound with Drive off too.
-constexpr float TONE_MIN_HZ = 500.0f;
+constexpr float TONE_MIN_HZ = 200.0f;
 constexpr float TONE_MAX_HZ = 16000.0f;
 
 constexpr float OCTAVE_RANGE = 2.0f;       // whole octaves either way
@@ -137,8 +137,9 @@ constexpr float LFO_MIN_HZ = 0.05f;
 constexpr float LFO_MAX_HZ = 80.0f;
 // What full LFO Amount does to each destination: Cutoff and the pitches swing this many octaves
 // either way, and PWM swings the pulse width this much either way (0.45 is 45%; past 0 or 100% it
-// goes silent for a moment). Amplitude goes from silent to full, and Osc Mix, Resonance and Pan
-// across their whole range, so they have no setting here.
+// goes silent for a moment). Amplitude goes from silent to full, and the rest (Osc Mix,
+// Resonance, Pan, Noise, Tone, Filter Env and LFO 2's Rate and Amt) across their whole range, so
+// they have no setting here. LFO 2's Rate swings in its knob's exponential steps, and never off.
 constexpr float LFO_CUTOFF_OCTAVES = 3.0f;
 constexpr float LFO_PITCH_OCTAVES = 1.0f;
 constexpr float LFO_PWM_DEPTH = 0.45f;

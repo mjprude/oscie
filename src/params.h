@@ -121,9 +121,9 @@ extern const DriveTypeDef driveTypeDefs[NUM_DRIVE_TYPES];
 // -1 if the key isn't one.
 int driveTypeFromKey(const char *key);
 
-// Where an LFO can go. Cutoff, the pitches and Amplitude are modulated at audio rate; Osc Mix and
-// Resonance are nudged in software each loop, which is smooth enough for those at LFO rates.
-// How far full Amount takes each is in defaults.h.
+// Where an LFO can go. Cutoff, the pitches, Amplitude, PWM and Tone are modulated at audio rate;
+// the rest are nudged in software each loop, which is smooth enough for those at LFO rates. How far
+// full Amount takes each is in defaults.h. Only LFO 1 can go to LFO 2's Rate and Amount (see lfoCanTarget()).
 enum LfoDest
 {
   LFO_DEST_NONE,
@@ -135,6 +135,11 @@ enum LfoDest
   LFO_DEST_RESONANCE,
   LFO_DEST_PULSE_WIDTH, // only Square has a width to change
   LFO_DEST_PAN,
+  LFO_DEST_NOISE,
+  LFO_DEST_TONE,
+  LFO_DEST_FILTER_ENV_AMOUNT,
+  LFO_DEST_LFO2_RATE,
+  LFO_DEST_LFO2_AMOUNT,
   NUM_LFO_DESTS
 };
 
@@ -148,6 +153,9 @@ extern const LfoDestDef lfoDestDefs[NUM_LFO_DESTS];
 
 // LFO_DEST_NONE if the key isn't one.
 int lfoDestFromKey(const char *key);
+
+// Whether lfo can go to dest. An LFO can't modulate itself, or LFO 1, which comes first.
+bool lfoCanTarget(int lfo, int dest);
 
 // Each LFO's destinations (LfoDest), saved in patches. Two targets on one destination add up, as
 // do both LFOs.

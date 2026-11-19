@@ -512,7 +512,7 @@ void onLfoPickTap(int dest)
   showSummary(MENU_SUMMARY_MS);
 }
 
-// Every destination, None first, opening on the target's current one.
+// Every destination the LFO can go to, None first, opening on the target's current one.
 void showLfoTargetPick(int target)
 {
   lfoPickLfo = target / NUM_LFO_TARGETS;
@@ -521,6 +521,10 @@ void showLfoTargetPick(int target)
   beginList(lfoPickTitle, onLfoPickTap);
   for (int dest = 0; dest < NUM_LFO_DESTS; ++dest)
   {
+    if (!lfoCanTarget(lfoPickLfo, dest))
+    {
+      continue;
+    }
     const int item = addListItem(lfoDestDefs[dest].name, dest);
     if (dest == lfoTargets[lfoPickLfo][lfoPickSlot])
     {
