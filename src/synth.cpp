@@ -539,6 +539,23 @@ uint32_t voiceStampCounter = 0;
 float currentOctaveShift = 0.0f;
 float currentOsc2Ratio = 1.0f;
 float currentNoiseGain = 0.0f;
+float currentCutoffHz = 1000.0f;
+float currentResonance = 0.707f; // before stableResonance()
+float currentFilterModOctaves = 0.0f; // the furthest the envelope and LFOs open the filter
+
+float stableResonance(float resonance, float peakHz);
+
+// The cutoff, moved by KEY_TRACK for the voice's note. A released voice keeps its note, so its
+// tail keeps its cutoff.
+void setVoiceFilter(int voice)
+{
+  const float noteOctaves = (voices[voice].note - KEY_TRACK_CENTER_NOTE) / 12.0f + currentOctaveShift;
+  const float cutoff = currentCutoffHz * powf(2.0f, KEY_TRACK * noteOctaves);
+  // The filter mixers clip at full scale, which is FILTER_ENV_OCTAVES.
+  const float peakHz = cutoff * powf(2.0f, min(currentFilterModOctaves, FILTER_ENV_OCTAVES));
+  voiceFilters[voice]->frequency(cutoff);
+  voiceFilters[voice]->resonance(stableResonance(currentResonance, peakHz));
+}
 
 void setVoiceNoise(int voice)
 {
@@ -600,6 +617,7 @@ void synthNoteOn(int note, float velocity)
   const int voice = allocateVoice();
   voices[voice] = {true, note, frequency, velocityGain, ++voiceStampCounter};
   setVoicePitch(voice);
+  setVoiceFilter(voice);
   setVoiceNoise(voice);
   setVoiceLevels(voice);
   envelopes[voice]->noteOn();
@@ -780,7 +798,7 @@ void updateDrive(float drive)
 // f is pi * cutoff / sample rate, and the library stops f at about 1.28 (around 18kHz), which needs
 // a Q of 1.09. This raises Q, when it has to, so the highest cutoff the modulation can reach,
 // peakHz, stays stable.
-// What the voice filters were last given, for synthPrintFilter().
+// What the voice filters were last given at KEY_TRACK_CENTER_NOTE, for synthPrintFilter().
 float sentCutoffHz = 0.0f;
 float sentResonance = 0.0f;
 float sentPeakHz = 0.0f;
@@ -801,7 +819,7 @@ const float TONE_OCTAVES = log2f(TONE_MAX_HZ / TONE_MIN_HZ);
 
 void synthPrintFilter(Print &out)
 {
-  out.printf("Filter: cutoff %.0fHz, Q %.3f, highest reachable cutoff %.0fHz\n", sentCutoffHz, sentResonance,
+  out.printf("Filter at middle C: cutoff %.0fHz, Q %.3f, highest reachable cutoff %.0fHz\n", sentCutoffHz, sentResonance,
              sentPeakHz);
 }
 
@@ -1004,15 +1022,16 @@ void synthUpdate()
   {
     modOctaves += lfoDepth[lfo][LFO_DEST_CUTOFF] * LFO_CUTOFF_OCTAVES;
   }
+  currentCutoffHz = cutoff;
+  currentResonance = resonanceFromParam(soundValues[PARAM_RESONANCE]);
+  currentFilterModOctaves = modOctaves;
   // The filter mixers clip at full scale, which is FILTER_ENV_OCTAVES.
   sentPeakHz = cutoff * powf(2.0f, min(modOctaves, FILTER_ENV_OCTAVES));
-  const float resonance = stableResonance(resonanceFromParam(soundValues[PARAM_RESONANCE]), sentPeakHz);
   sentCutoffHz = cutoff;
-  sentResonance = resonance;
+  sentResonance = stableResonance(currentResonance, sentPeakHz);
   for (int i = 0; i < NUM_VOICES; ++i)
   {
-    voiceFilters[i]->frequency(cutoff);
-    voiceFilters[i]->resonance(resonance);
+    setVoiceFilter(i);
     filterMods[i]->gain(0, 1.0f);
     for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
     {

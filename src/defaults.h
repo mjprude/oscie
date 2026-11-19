@@ -42,7 +42,7 @@ constexpr float DEFAULT_PULSE_WIDTH_PERCENT = 50.0f; // Square's duty cycle: 50 
 // at all across the first half, then fast), and Saw Mix brings them up against it.
 constexpr float DEFAULT_SUPERSAW_SPREAD_PERCENT = 50.0f;
 constexpr float DEFAULT_SUPERSAW_MIX_PERCENT = 75.0f;
-constexpr float DEFAULT_NOISE_PERCENT = 0.0f;        // pink noise, on top of the oscillators
+constexpr float DEFAULT_NOISE_PERCENT = 0.0f; // pink noise, on top of the oscillators
 
 // LFOs. A rate of 0 is off. They run from the start, so turning up Amount does something as soon
 // as an LFO has a target; they start with none, so they change nothing until they're given one.
@@ -170,6 +170,11 @@ constexpr float OSC_LEVEL = 0.24f;
 // puts the noise around as loud as one oscillator, and keeps the sum under full scale (the voice's
 // mixer clips there).
 constexpr float NOISE_MAX_GAIN = 0.65f;
+// How far each voice's cutoff follows its note, as on a Juno's KYBD slider: 1 is all the way (an
+// octave up opens the filter an octave), 0 not at all. It follows the note as it sounds, after
+// Octave and Pitch, and leaves the cutoff where the knob says at KEY_TRACK_CENTER_NOTE.
+constexpr float KEY_TRACK = 0.7f;
+constexpr int KEY_TRACK_CENTER_NOTE = 60; // middle C
 // Equal temperament, tuned to concert A.
 constexpr float TUNING_A4_HZ = 440.0f;
 // Velocity sets the level in decibels, from -VELOCITY_RANGE_DB at the softest to full at the
