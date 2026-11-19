@@ -47,6 +47,7 @@ void patchDefaults(Patch &patch)
   }
   patch.wave[0] = '\0';
   memcpy(patch.lfoTargets, defaultLfoTargets, sizeof(patch.lfoTargets));
+  memcpy(patch.lfoShapes, defaultLfoShapes, sizeof(patch.lfoShapes));
   patch.driveType = DEFAULT_DRIVE_TYPE;
   patch.pitchInSemitones = DEFAULT_PITCH_IN_SEMITONES;
 }
@@ -105,6 +106,21 @@ bool lfoTargetFromKey(const char *key, int *lfo, int *slot)
   return false;
 }
 
+// Whether key is one of the LFOs' shape keys, "lfo.shape" or "lfo2.shape", and if so, whose.
+bool isLfoShapeKey(const char *key, int *lfo)
+{
+  for (int i = 0; i < NUM_LFOS; ++i)
+  {
+    const size_t prefixLength = strlen(lfoPatchKeys[i]);
+    if (strncmp(key, lfoPatchKeys[i], prefixLength) == 0 && strcmp(key + prefixLength, ".shape") == 0)
+    {
+      *lfo = i;
+      return true;
+    }
+  }
+  return false;
+}
+
 bool savePatch(const char *name, const Patch &patch)
 {
   if (!sdReady)
@@ -150,6 +166,7 @@ bool savePatch(const char *name, const Patch &patch)
     {
       file.printf("%s.target%d=%s\n", lfoPatchKeys[lfo], i + 1, lfoDestDefs[patch.lfoTargets[lfo][i]].key);
     }
+    file.printf("%s.shape=%s\n", lfoPatchKeys[lfo], lfoShapeDefs[patch.lfoShapes[lfo]].key);
   }
   file.printf("drive_type=%s\n", driveTypeDefs[patch.driveType].key);
   file.printf("pitch_mode=%s\n", patch.pitchInSemitones ? "semitones" : "bend");
@@ -254,6 +271,15 @@ bool loadPatch(const char *name, Patch &patch)
     else if (strcmp(key, "pitch_mode") == 0)
     {
       patch.pitchInSemitones = strcmp(value, "semitones") == 0;
+    }
+    else if (isLfoShapeKey(key, &lfo))
+    {
+      // "lfo.shape=saw"; anything unknown leaves the default.
+      const int shape = lfoShapeFromKey(value);
+      if (shape >= 0)
+      {
+        patch.lfoShapes[lfo] = shape;
+      }
     }
     else if (lfoTargetFromKey(key, &lfo, &slot))
     {
@@ -363,6 +389,7 @@ void capturePatch(Patch &patch)
   memcpy(patch.controlParam, controlParam, sizeof(patch.controlParam));
   synthWaveText(patch.wave, sizeof(patch.wave));
   memcpy(patch.lfoTargets, lfoTargets, sizeof(patch.lfoTargets));
+  memcpy(patch.lfoShapes, lfoShapes, sizeof(patch.lfoShapes));
   patch.driveType = driveType;
   patch.pitchInSemitones = pitchInSemitones;
 }
@@ -382,6 +409,7 @@ void applyPatch(const Patch &patch, bool withLayout)
     memcpy(controlParam, patch.controlParam, sizeof(controlParam));
   }
   memcpy(lfoTargets, patch.lfoTargets, sizeof(lfoTargets));
+  memcpy(lfoShapes, patch.lfoShapes, sizeof(lfoShapes));
   driveType = patch.driveType;
   pitchInSemitones = patch.pitchInSemitones;
   synthSetWaveText(patch.wave);
@@ -408,7 +436,8 @@ bool patchesDiffer(const Patch &a, const Patch &b)
     }
   }
   return memcmp(a.controlParam, b.controlParam, sizeof(a.controlParam)) != 0 || strcmp(a.wave, b.wave) != 0 ||
-         memcmp(a.lfoTargets, b.lfoTargets, sizeof(a.lfoTargets)) != 0 || a.driveType != b.driveType ||
+         memcmp(a.lfoTargets, b.lfoTargets, sizeof(a.lfoTargets)) != 0 ||
+         memcmp(a.lfoShapes, b.lfoShapes, sizeof(a.lfoShapes)) != 0 || a.driveType != b.driveType ||
          a.pitchInSemitones != b.pitchInSemitones;
 }
 

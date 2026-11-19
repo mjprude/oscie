@@ -534,22 +534,36 @@ void showLfoTargetPick(int target)
   showList();
 }
 
-void onLfoTargetTap(int target)
+// The LFO page's items: each target is lfo * NUM_LFO_TARGETS + slot, and each LFO's wave comes
+// after all the targets.
+constexpr int LFO_SHAPE_ITEMS = NUM_LFOS * NUM_LFO_TARGETS;
+
+void showLfoPage(int select);
+
+void onLfoTargetTap(int item)
 {
-  if (target == LIST_BACK)
+  if (item == LIST_BACK)
   {
     returnToStop();
   }
+  else if (item >= LFO_SHAPE_ITEMS)
+  {
+    // The wave changes in place, a tap at a time.
+    int &shape = lfoShapes[item - LFO_SHAPE_ITEMS];
+    shape = (shape + 1) % NUM_LFO_SHAPES;
+    showLfoPage(item);
+  }
   else
   {
-    showLfoTargetPick(target);
+    showLfoTargetPick(item);
   }
 }
 
-// Each LFO's targets under its own heading, then Back, opening on the first.
-void openLfoPage()
+// Each LFO's targets and wave under its own heading, then Back, opening on select.
+void showLfoPage(int select)
 {
-  static char headings[NUM_LFOS][8]; // "LFO 1"
+  static char headings[NUM_LFOS][8];    // "LFO 1"
+  static char shapeLabels[NUM_LFOS][12]; // "Wave Sine"
   beginList("LFO", onLfoTargetTap);
   for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
   {
@@ -557,15 +571,27 @@ void openLfoPage()
     addListItem(headings[lfo], LIST_BACK, true);
     for (int slot = 0; slot < NUM_LFO_TARGETS; ++slot)
     {
-      const int item = addListItem(lfoDestDefs[lfoTargets[lfo][slot]].name, lfo * NUM_LFO_TARGETS + slot);
-      if (lfo == 0 && slot == 0)
+      const int value = lfo * NUM_LFO_TARGETS + slot;
+      const int item = addListItem(lfoDestDefs[lfoTargets[lfo][slot]].name, value);
+      if (value == select)
       {
         listSelected = item;
       }
     }
+    snprintf(shapeLabels[lfo], sizeof(shapeLabels[lfo]), "Wave %s", lfoShapeDefs[lfoShapes[lfo]].name);
+    const int item = addListItem(shapeLabels[lfo], LFO_SHAPE_ITEMS + lfo);
+    if (LFO_SHAPE_ITEMS + lfo == select)
+    {
+      listSelected = item;
+    }
   }
   addListItem("Back", LIST_BACK);
   showList();
+}
+
+void openLfoPage()
+{
+  showLfoPage(0);
 }
 
 // --- Settings page ---

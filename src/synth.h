@@ -35,8 +35,8 @@ extern bool monoOut;
 // Drive's curve, a DriveType; set from Settings and saved in patches.
 extern int driveType;
 
-// When an LFO (0 or 1) last peaked, in millis(), or 0 if it hasn't yet. It shares the audio LFO's
-// rate but not its phase (see synthUpdate()).
+// When an LFO (0 or 1) last peaked, in millis(), or 0 if it hasn't yet: once a cycle, at the top
+// of the shape it's playing.
 uint32_t synthLfoLastPeakMs(int lfo);
 
 // note is a MIDI note number (60 is middle C), before the Octave param's shift. velocity is 0-1;

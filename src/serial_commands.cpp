@@ -29,7 +29,7 @@ void printParams()
     {
       Serial.printf(" %s", lfoDestDefs[lfoTargets[lfo][slot]].name);
     }
-    Serial.println();
+    Serial.printf(", wave %s\n", lfoShapeDefs[lfoShapes[lfo]].name);
   }
   synthPrintFilter(Serial);
 }

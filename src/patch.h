@@ -12,6 +12,7 @@ struct Patch
   int controlParam[NUM_CONTROLS];
   char wave[24]; // "Primary+Osc2" shape names, or empty for the default combo
   int lfoTargets[NUM_LFOS][NUM_LFO_TARGETS]; // LfoDest
+  int lfoShapes[NUM_LFOS];                    // LfoShape
   int driveType;                             // DriveType
   bool pitchInSemitones;
 };
@@ -49,7 +50,7 @@ void patchSlotName(char *buf, size_t len, int slot);
 // How long the layout shows after a patch loads, and at startup.
 constexpr uint32_t PATCH_LAYOUT_MS = 5000;
 
-// The current sound (params, knob layout, wave pair, LFO targets, drive type, pitch mode) as a
+// The current sound (params, knob layout, wave pair, LFO targets and waves, drive type, pitch mode) as a
 // patch, and back, with or without its knob layout. Applying one leaves every knob needing pickup,
 // since the knobs stay where they physically are.
 void capturePatch(Patch &patch);

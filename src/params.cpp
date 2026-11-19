@@ -28,6 +28,27 @@ const LfoDestDef lfoDestDefs[NUM_LFO_DESTS] = {
 
 int lfoTargets[NUM_LFOS][NUM_LFO_TARGETS] = {};
 
+const LfoShapeDef lfoShapeDefs[NUM_LFO_SHAPES] = {
+    {"Sine", "sine"},
+    {"Tri", "triangle"},
+    {"Sqr", "square"},
+    {"Saw", "saw"},
+};
+
+int lfoShapes[NUM_LFOS] = {};
+
+int lfoShapeFromKey(const char *key)
+{
+  for (int i = 0; i < NUM_LFO_SHAPES; ++i)
+  {
+    if (strcmp(lfoShapeDefs[i].key, key) == 0)
+    {
+      return i;
+    }
+  }
+  return -1;
+}
+
 int lfoDestFromKey(const char *key)
 {
   for (int i = 0; i < NUM_LFO_DESTS; ++i)
@@ -663,4 +684,5 @@ void paramsBegin()
     controlParam[i] = defaultControlParam[i];
   }
   memcpy(lfoTargets, defaultLfoTargets, sizeof(lfoTargets));
+  memcpy(lfoShapes, defaultLfoShapes, sizeof(lfoShapes));
 }

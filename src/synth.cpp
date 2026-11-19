@@ -4,6 +4,7 @@
 #include <effect_platereverb_i16.h>
 
 #include "defaults.h"
+#include "lfo_waveform.h"
 #include "params.h"
 
 // Pans a mono input to two outputs, left and right, like a balance: centered, both are at full,
@@ -88,8 +89,8 @@ AudioMixer4 oscMix4; //xy=280,435
 AudioMixer4 oscMix5; //xy=280,545
 AudioMixer4 oscMix6; //xy=280,655
 // The LFOs, and how much of each reaches each oscillator's pitch: ch0 LFO 1, ch1 LFO 2.
-AudioSynthWaveform lfo1; //xy=280,30
-AudioSynthWaveform lfo2; //xy=280,60
+AudioSynthLfo lfo1; //xy=280,30
+AudioSynthLfo lfo2; //xy=280,60
 AudioMixer4 lfoToOsc1; //xy=440,0
 AudioMixer4 lfoToOsc2; //xy=440,40
 // A steady 1, shaped by the filter envelopes and offsetting the tremolo and the pulse width.
@@ -107,7 +108,18 @@ AudioEffectEnvelope filterEnv3; //xy=280,385
 AudioEffectEnvelope filterEnv4; //xy=280,495
 AudioEffectEnvelope filterEnv5; //xy=280,605
 AudioEffectEnvelope filterEnv6; //xy=280,715
-// filterMod: ch0 filter envelope, ch1 LFO 1, ch2 LFO 2
+// Env Amt, as a signal the LFOs can swing: filterEnvAmount mixes ch0 constantOne (the Env Amt
+// param), ch1 LFO 1 and ch2 LFO 2, filterEnvAmountFloor stops it at 0 so the envelope never turns
+// upside down, and each filterEnvScale multiplies its voice's envelope by it.
+AudioMixer4 filterEnvAmount; //xy=280,100
+AudioEffectWaveshaper filterEnvAmountFloor; //xy=360,100
+AudioEffectMultiply filterEnvScale1; //xy=360,165
+AudioEffectMultiply filterEnvScale2; //xy=360,275
+AudioEffectMultiply filterEnvScale3; //xy=360,385
+AudioEffectMultiply filterEnvScale4; //xy=360,495
+AudioEffectMultiply filterEnvScale5; //xy=360,605
+AudioEffectMultiply filterEnvScale6; //xy=360,715
+// filterMod: ch0 filter envelope, scaled by Env Amt, ch1 LFO 1, ch2 LFO 2
 AudioMixer4 filterMod1; //xy=440,160
 AudioMixer4 filterMod2; //xy=440,270
 AudioMixer4 filterMod3; //xy=440,380
@@ -194,12 +206,28 @@ AudioConnection patchCordFilterEnv3(constantOne, filterEnv3);
 AudioConnection patchCordFilterEnv4(constantOne, filterEnv4);
 AudioConnection patchCordFilterEnv5(constantOne, filterEnv5);
 AudioConnection patchCordFilterEnv6(constantOne, filterEnv6);
-AudioConnection patchCordFilterEnvMod1(filterEnv1, 0, filterMod1, 0);
-AudioConnection patchCordFilterEnvMod2(filterEnv2, 0, filterMod2, 0);
-AudioConnection patchCordFilterEnvMod3(filterEnv3, 0, filterMod3, 0);
-AudioConnection patchCordFilterEnvMod4(filterEnv4, 0, filterMod4, 0);
-AudioConnection patchCordFilterEnvMod5(filterEnv5, 0, filterMod5, 0);
-AudioConnection patchCordFilterEnvMod6(filterEnv6, 0, filterMod6, 0);
+AudioConnection patchCordFilterEnvAmountDc(constantOne, 0, filterEnvAmount, 0);
+AudioConnection patchCordFilterEnvAmountLfo1(lfo1, 0, filterEnvAmount, 1);
+AudioConnection patchCordFilterEnvAmountLfo2(lfo2, 0, filterEnvAmount, 2);
+AudioConnection patchCordFilterEnvAmountFloor(filterEnvAmount, 0, filterEnvAmountFloor, 0);
+AudioConnection patchCordFilterEnvScale1(filterEnv1, 0, filterEnvScale1, 0);
+AudioConnection patchCordFilterEnvScale2(filterEnv2, 0, filterEnvScale2, 0);
+AudioConnection patchCordFilterEnvScale3(filterEnv3, 0, filterEnvScale3, 0);
+AudioConnection patchCordFilterEnvScale4(filterEnv4, 0, filterEnvScale4, 0);
+AudioConnection patchCordFilterEnvScale5(filterEnv5, 0, filterEnvScale5, 0);
+AudioConnection patchCordFilterEnvScale6(filterEnv6, 0, filterEnvScale6, 0);
+AudioConnection patchCordFilterEnvAmountScale1(filterEnvAmountFloor, 0, filterEnvScale1, 1);
+AudioConnection patchCordFilterEnvAmountScale2(filterEnvAmountFloor, 0, filterEnvScale2, 1);
+AudioConnection patchCordFilterEnvAmountScale3(filterEnvAmountFloor, 0, filterEnvScale3, 1);
+AudioConnection patchCordFilterEnvAmountScale4(filterEnvAmountFloor, 0, filterEnvScale4, 1);
+AudioConnection patchCordFilterEnvAmountScale5(filterEnvAmountFloor, 0, filterEnvScale5, 1);
+AudioConnection patchCordFilterEnvAmountScale6(filterEnvAmountFloor, 0, filterEnvScale6, 1);
+AudioConnection patchCordFilterEnvMod1(filterEnvScale1, 0, filterMod1, 0);
+AudioConnection patchCordFilterEnvMod2(filterEnvScale2, 0, filterMod2, 0);
+AudioConnection patchCordFilterEnvMod3(filterEnvScale3, 0, filterMod3, 0);
+AudioConnection patchCordFilterEnvMod4(filterEnvScale4, 0, filterMod4, 0);
+AudioConnection patchCordFilterEnvMod5(filterEnvScale5, 0, filterMod5, 0);
+AudioConnection patchCordFilterEnvMod6(filterEnvScale6, 0, filterMod6, 0);
 AudioConnection patchCordFilterMod1(filterMod1, 0, voiceFilter1, 1);
 AudioConnection patchCordFilterMod2(filterMod2, 0, voiceFilter2, 1);
 AudioConnection patchCordFilterMod3(filterMod3, 0, voiceFilter3, 1);
@@ -756,8 +784,12 @@ void synthBegin()
   updateDrive(0.0f); // the waveshaper passes nothing until it has a curve
 
   constantOne.amplitude(1.0f);
-  lfo1.begin(WAVEFORM_SINE);
-  lfo2.begin(WAVEFORM_SINE);
+  // 0 below 0, and the same above: shape() reallocates the table, so the audio code mustn't be
+  // reading it meanwhile.
+  static float floorTable[] = {0.0f, 0.0f, 1.0f};
+  AudioNoInterrupts();
+  filterEnvAmountFloor.shape(floorTable, 3);
+  AudioInterrupts();
 
   amp1.gain(0.90f);
   reverbSend.gain(0.0f);
@@ -781,7 +813,7 @@ void synthBegin()
 
 bool monoOut = DEFAULT_MONO_OUT;
 
-AudioSynthWaveform *const lfos[NUM_LFOS] = {&lfo1, &lfo2};
+AudioSynthLfo *const lfos[NUM_LFOS] = {&lfo1, &lfo2};
 uint32_t lfoLastPeakMs[NUM_LFOS] = {};
 
 uint32_t synthLfoLastPeakMs(int lfo)
@@ -791,20 +823,16 @@ uint32_t synthLfoLastPeakMs(int lfo)
 
 void synthUpdate()
 {
-  // The LFOs. Cutoff, the pitches, Amplitude, PWM and Tone take the audio LFOs through their mod
-  // inputs; the rest are nudged here from a software phase at the same rate. The two aren't
-  // phase-locked (an audio LFO can't be reset without a jump, which clicks), so they only share
-  // a rate. The sound uses a copy of the values with the nudges, while the knobs, screen and
-  // patches keep the unmodulated ones.
-  static float lfoPhase[NUM_LFOS] = {};
-  static uint32_t lastLfoMicros = 0;
-  const uint32_t nowMicros = micros();
+  // The LFOs. Cutoff, the pitches, Amplitude, PWM, Tone and Filter Env take them through their mod
+  // inputs; the rest are nudged here from where each LFO is, as of its last block. The sound uses
+  // a copy of the values with the nudges, while the knobs, screen and patches keep the unmodulated
+  // ones.
+  static uint32_t lastPeaks[NUM_LFOS] = {};
   float lfoValue[NUM_LFOS] = {};
   // How far each LFO reaches each destination. Both targets on one destination add up.
   float lfoDepth[NUM_LFOS][NUM_LFO_DESTS] = {};
   for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
   {
-    float &phase = lfoPhase[lfo];
     float hz = lfoHzFromParam(paramValues[lfoRateParams[lfo]]);
     float amount = paramValues[lfoAmountParams[lfo]];
     // LFO 1 can swing LFO 2's Rate and Amount, so LFO 2 comes second. The rate never swings off,
@@ -818,25 +846,14 @@ void synthUpdate()
       }
       amount = constrain(amount + 0.5f * lfoDepth[0][LFO_DEST_LFO2_AMOUNT] * lfoValue[0], 0.0f, 1.0f);
     }
-    if (hz > 0.0f)
+    lfos[lfo]->frequency(hz);
+    lfos[lfo]->shape(lfoShapes[lfo]);
+    lfoValue[lfo] = lfos[lfo]->value();
+    const uint32_t peaks = lfos[lfo]->peaks();
+    if (peaks != lastPeaks[lfo])
     {
-      const float previousPhase = phase;
-      phase += 2.0f * PI * hz * (nowMicros - lastLfoMicros) * 1e-6f;
-      // The sine peaks a quarter of the way through each cycle: this one, or the next if the
-      // phase has run past the end.
-      if ((previousPhase < 0.5f * PI && phase >= 0.5f * PI) || phase >= 2.5f * PI)
-      {
-        lfoLastPeakMs[lfo] = max(millis(), 1UL);
-      }
-      phase = fmodf(phase, 2.0f * PI);
-      lfoValue[lfo] = sinf(phase);
-      lfos[lfo]->frequency(hz);
-      lfos[lfo]->amplitude(1.0f);
-    }
-    else
-    {
-      phase = 0.0f;
-      lfos[lfo]->amplitude(0.0f);
+      lastPeaks[lfo] = peaks;
+      lfoLastPeakMs[lfo] = max(millis(), 1UL);
     }
 
     for (int slot = 0; slot < NUM_LFO_TARGETS; ++slot)
@@ -846,7 +863,6 @@ void synthUpdate()
     lfoToOsc1.gain(lfo, lfoDepth[lfo][LFO_DEST_PITCH]);
     lfoToOsc2.gain(lfo, lfoDepth[lfo][LFO_DEST_PITCH] + lfoDepth[lfo][LFO_DEST_OSC2_PITCH]);
   }
-  lastLfoMicros = nowMicros;
 
   // A steady level plus each LFO, scaled back if together they'd swing it past silence.
   const float tremoloDepth = lfoDepth[0][LFO_DEST_AMPLITUDE] + lfoDepth[1][LFO_DEST_AMPLITUDE];
@@ -868,7 +884,6 @@ void synthUpdate()
       {PARAM_RESONANCE, LFO_DEST_RESONANCE},
       {PARAM_PAN, LFO_DEST_PAN},
       {PARAM_NOISE, LFO_DEST_NOISE},
-      {PARAM_FILTER_ENV_AMOUNT, LFO_DEST_FILTER_ENV_AMOUNT},
   };
   float soundValues[NUM_PARAMS];
   memcpy(soundValues, paramValues, sizeof(soundValues));
@@ -912,9 +927,18 @@ void synthUpdate()
   pinkNoise.amplitude(currentNoiseGain > 0.0f ? 1.0f : 0.0f);
 
   // The filters' control input spans FILTER_ENV_OCTAVES, so scale each source's octaves into it.
-  const float filterEnvOctaves = filterEnvOctavesFromParam(soundValues[PARAM_FILTER_ENV_AMOUNT]);
-  const float filterEnvGain = filterEnvOctaves / FILTER_ENV_OCTAVES;
-  float modOctaves = filterEnvOctaves;
+  // Env Amt goes in as filterEnvAmount's level, which each LFO swings up to half the range either
+  // way at full Amount, as the params nudged in software swing theirs. The mixer stops it at full
+  // scale, and filterEnvAmountFloor at 0.
+  const float filterEnvGain = filterEnvOctavesFromParam(soundValues[PARAM_FILTER_ENV_AMOUNT]) / FILTER_ENV_OCTAVES;
+  filterEnvAmount.gain(0, filterEnvGain);
+  float filterEnvPeakGain = filterEnvGain;
+  for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
+  {
+    filterEnvAmount.gain(1 + lfo, 0.5f * lfoDepth[lfo][LFO_DEST_FILTER_ENV_AMOUNT]);
+    filterEnvPeakGain += 0.5f * lfoDepth[lfo][LFO_DEST_FILTER_ENV_AMOUNT];
+  }
+  float modOctaves = min(filterEnvPeakGain, 1.0f) * FILTER_ENV_OCTAVES;
   for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
   {
     modOctaves += lfoDepth[lfo][LFO_DEST_CUTOFF] * LFO_CUTOFF_OCTAVES;
@@ -928,7 +952,7 @@ void synthUpdate()
   {
     voiceFilters[i]->frequency(cutoff);
     voiceFilters[i]->resonance(resonance);
-    filterMods[i]->gain(0, filterEnvGain);
+    filterMods[i]->gain(0, 1.0f);
     for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
     {
       filterMods[i]->gain(1 + lfo, lfoDepth[lfo][LFO_DEST_CUTOFF] * LFO_CUTOFF_OCTAVES / FILTER_ENV_OCTAVES);

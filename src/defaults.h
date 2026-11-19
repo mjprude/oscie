@@ -95,6 +95,8 @@ constexpr int defaultLfoTargets[NUM_LFOS][NUM_LFO_TARGETS] = {
     {LFO_DEST_NONE, LFO_DEST_NONE},
     {LFO_DEST_NONE, LFO_DEST_NONE},
 };
+// Each LFO's wave: LFO_SHAPE_SINE, LFO_SHAPE_TRIANGLE, LFO_SHAPE_SQUARE or LFO_SHAPE_SAW.
+constexpr int defaultLfoShapes[NUM_LFOS] = {LFO_SHAPE_SINE, LFO_SHAPE_SINE};
 
 // --- Knob ranges ---
 // Linear from MIN to MAX unless it says otherwise.

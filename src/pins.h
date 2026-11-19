@@ -16,6 +16,7 @@
 //                       SGTL5000's control bus, Wire: 18 (SDA), 19 (SCL)
 //   Patches             the built-in SD slot (BUILTIN_SDCARD), on its own pads, not header pins
 //
+//
 // Free:
 //   0, 1    Serial1 RX/TX; the natural pair for a 5-pin DIN MIDI port
 //   14      A0

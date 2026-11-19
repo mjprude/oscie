@@ -121,9 +121,10 @@ extern const DriveTypeDef driveTypeDefs[NUM_DRIVE_TYPES];
 // -1 if the key isn't one.
 int driveTypeFromKey(const char *key);
 
-// Where an LFO can go. Cutoff, the pitches, Amplitude, PWM and Tone are modulated at audio rate;
-// the rest are nudged in software each loop, which is smooth enough for those at LFO rates. How far
-// full Amount takes each is in defaults.h. Only LFO 1 can go to LFO 2's Rate and Amount (see lfoCanTarget()).
+// Where an LFO can go. Cutoff, the pitches, Amplitude, PWM, Tone and Filter Env are modulated at
+// audio rate; the rest are nudged in software each loop, which is smooth enough for those at LFO
+// rates. How far full Amount takes each is in defaults.h. Only LFO 1 can go to LFO 2's Rate and
+// Amount (see lfoCanTarget()).
 enum LfoDest
 {
   LFO_DEST_NONE,
@@ -156,6 +157,29 @@ int lfoDestFromKey(const char *key);
 
 // Whether lfo can go to dest. An LFO can't modulate itself, or LFO 1, which comes first.
 bool lfoCanTarget(int lfo, int dest);
+
+// Each LFO's wave, saved in patches.
+enum LfoShape
+{
+  LFO_SHAPE_SINE,
+  LFO_SHAPE_TRIANGLE,
+  LFO_SHAPE_SQUARE,
+  LFO_SHAPE_SAW,
+  NUM_LFO_SHAPES
+};
+
+struct LfoShapeDef
+{
+  const char *name; // for the LFO page: "Wave " plus this
+  const char *key;  // saved in patches; never change it once patches use it
+};
+
+extern const LfoShapeDef lfoShapeDefs[NUM_LFO_SHAPES];
+
+// -1 if the key isn't one.
+int lfoShapeFromKey(const char *key);
+
+extern int lfoShapes[NUM_LFOS];
 
 // Each LFO's destinations (LfoDest), saved in patches. Two targets on one destination add up, as
 // do both LFOs.
