@@ -48,5 +48,9 @@ void allControlsNeedPickup();
 // whether it moved; one at rest has to move VOLUME_KNOB_WAKE_DELTA to count.
 bool applyVolumeKnob();
 
+// Reads every knob, the volume knob too, for ms, and prints each one's mean, min, max and spread
+// in raw ADC counts, for finding noisy wiring. Blocks the UI (not the audio) while it reads.
+void printKnobNoise(uint32_t ms);
+
 // Which way the changed knob has to move to pick up its param: 1 up, -1 down, 0 if it has.
 int pickupHint(const ControlsInput &input);

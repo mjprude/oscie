@@ -106,7 +106,7 @@ constexpr float DECAY_MAX_MS = 1000.0f;
 constexpr float RELEASE_MIN_MS = 10.0f;
 constexpr float RELEASE_MAX_MS = 5000.0f;
 
-constexpr float CUTOFF_MIN_HZ = 220.0f;
+constexpr float CUTOFF_MIN_HZ = 100.0f;
 constexpr float CUTOFF_MAX_HZ = 5000.0f;
 // The filter only accepts Q from 0.7 to 5.0 (AudioFilterStateVariable::resonance() clamps the
 // rest), so the range can narrow but not widen.
@@ -235,3 +235,16 @@ constexpr int VOLUME_KNOB_SAMPLES = 8;
 constexpr float VOLUME_KNOB_WAKE_DELTA = 0.06f;
 constexpr float VOLUME_KNOB_MOVE_DELTA = 0.02f;
 constexpr float VOLUME_KNOB_END_ZONE = 0.05f;
+// S2 is worn: its track bottoms out at about 102 (raw, 0-4095), and its wiper is noisy. It
+// takes the median of NOISY_KNOB_SAMPLES reads, so a dropout doesn't count, and stretches the
+// travel above NOISY_KNOB_FLOOR to fill, so its bottom is still 0. Then it holds its value until
+// the reading leaves a band NOISY_KNOB_HYSTERESIS wide around it (a fraction of the travel), and
+// trails the reading by the band; the ends still snap to 0 and 1. Like the volume knob, it needs
+// bigger moves than the other knobs to pop up its readout. The `knobs` serial command shows its
+// raw reads, before any of this.
+constexpr int NOISY_KNOB = 1; // S2
+constexpr int NOISY_KNOB_FLOOR = 120;
+constexpr int NOISY_KNOB_SAMPLES = 9;
+constexpr float NOISY_KNOB_HYSTERESIS = 0.03f;
+constexpr float NOISY_KNOB_WAKE_DELTA = 0.06f;
+constexpr float NOISY_KNOB_MOVE_DELTA = 0.02f;

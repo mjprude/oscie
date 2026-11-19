@@ -4,6 +4,8 @@
 #include <seesaw_neopixel.h>
 #include <Wire.h>
 
+#include <algorithm>
+
 #include "defaults.h"
 #include "midi.h"
 #include "pins.h"
@@ -118,7 +120,10 @@ int updateChangedControls(const float controls[NUM_CONTROLS])
 
     const bool moving = state.lastMoveMs != 0 && millis() - state.lastMoveMs < CONTROL_SETTLE_MS;
     const float delta = fabsf(controls[i] - state.lastValue);
-    if (delta > (moving ? CONTROL_MOVE_DELTA : CONTROL_WAKE_DELTA))
+    const bool noisy = i == NOISY_KNOB;
+    const float moveDelta = noisy ? NOISY_KNOB_MOVE_DELTA : CONTROL_MOVE_DELTA;
+    const float wakeDelta = noisy ? NOISY_KNOB_WAKE_DELTA : CONTROL_WAKE_DELTA;
+    if (delta > (moving ? moveDelta : wakeDelta))
     {
       state.lastValue = controls[i];
       state.lastMoveMs = millis();
@@ -132,12 +137,37 @@ int updateChangedControls(const float controls[NUM_CONTROLS])
   return changedIndex;
 }
 
+// S2's reading, 0-1: the median of its samples, stretched up from its floor, and held inside its
+// hysteresis band.
+float readNoisyKnob()
+{
+  static float held = 0.0f;
+  uint16_t samples[NOISY_KNOB_SAMPLES];
+  for (int s = 0; s < NOISY_KNOB_SAMPLES; ++s)
+  {
+    samples[s] = analogRead(controlPins[NOISY_KNOB]);
+  }
+  std::sort(samples, samples + NOISY_KNOB_SAMPLES);
+  const float raw = samples[NOISY_KNOB_SAMPLES / 2];
+  const float reading = constrain((raw - NOISY_KNOB_FLOOR) / (4095.0f - NOISY_KNOB_FLOOR), 0.0f, 1.0f);
+
+  if (reading == 0.0f || reading == 1.0f)
+  {
+    held = reading;
+  }
+  else if (fabsf(reading - held) > NOISY_KNOB_HYSTERESIS)
+  {
+    held = reading - copysignf(NOISY_KNOB_HYSTERESIS, reading - held);
+  }
+  return held;
+}
+
 ControlsInput readControls()
 {
   ControlsInput input;
   for (int i = 0; i < NUM_CONTROLS; ++i)
   {
-    input.readings[i] = static_cast<float>(analogRead(controlPins[i])) / 4095.0f;
+    input.readings[i] = i == NOISY_KNOB ? readNoisyKnob() : static_cast<float>(analogRead(controlPins[i])) / 4095.0f;
     sendMidiCCIfChanged(controlMidiCCs[i], input.readings[i]);
   }
   input.button = pollEncoderButton();
@@ -246,6 +276,51 @@ bool applyVolumeKnob()
   state.lastMoveMs = millis();
   paramValues[VOLUME_KNOB_PARAM] = volume;
   return true;
+}
+
+// Reads the knobs for ms in the same order the main loop does (each knob once, then the volume
+// knob VOLUME_KNOB_SAMPLES times), so any crosstalk between channels shows up as it does in play.
+void printKnobNoise(uint32_t ms)
+{
+  constexpr int count = NUM_CONTROLS + 1; // the volume knob last
+  uint16_t lowest[count];
+  uint16_t highest[count] = {};
+  uint32_t sum[count] = {};
+  for (int i = 0; i < count; ++i)
+  {
+    lowest[i] = 4095;
+  }
+
+  uint32_t passes = 0;
+  const uint32_t startMs = millis();
+  while (millis() - startMs < ms)
+  {
+    for (int i = 0; i < count; ++i)
+    {
+      const bool volume = i == NUM_CONTROLS;
+      const int pin = volume ? VOLUME_KNOB_PIN : controlPins[i];
+      for (int s = 0; s < (volume ? VOLUME_KNOB_SAMPLES : 1); ++s)
+      {
+        const uint16_t reading = analogRead(pin);
+        lowest[i] = min(lowest[i], reading);
+        highest[i] = max(highest[i], reading);
+        sum[i] += reading;
+      }
+    }
+    ++passes;
+  }
+
+  Serial.printf("%u passes over %ums, raw 0-4095\n", static_cast<unsigned>(passes), static_cast<unsigned>(ms));
+  Serial.println("Knob   mean   min   max  spread");
+  for (int i = 0; i < count; ++i)
+  {
+    const bool volume = i == NUM_CONTROLS;
+    const uint32_t reads = passes * (volume ? VOLUME_KNOB_SAMPLES : 1);
+    const int spread = highest[i] - lowest[i];
+    Serial.printf("%-5s %5u %5u %5u %5d (%.1f%%)\n", volume ? "Vol" : controlNames[i],
+                  static_cast<unsigned>(sum[i] / reads), lowest[i],
+                  highest[i], spread, 100.0f * spread / 4095.0f);
+  }
 }
 
 int pickupHint(const ControlsInput &input)
