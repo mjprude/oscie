@@ -41,6 +41,8 @@ enum Param
   PARAM_OSC2_TUNE,
   PARAM_DETUNE,
   PARAM_PULSE_WIDTH,
+  PARAM_SUPERSAW_SPREAD,
+  PARAM_SUPERSAW_MIX,
   PARAM_NOISE,
 
   PARAM_LFO1_RATE,
@@ -122,7 +124,7 @@ extern const DriveTypeDef driveTypeDefs[NUM_DRIVE_TYPES];
 int driveTypeFromKey(const char *key);
 
 // Where an LFO can go. Cutoff, the pitches, Amplitude, PWM, Tone and Filter Env are modulated at
-// audio rate; the rest are nudged in software each loop, which is smooth enough for those at LFO
+// audio rate; the rest (Saw Spread among them) are nudged in software each loop, which is smooth enough for those at LFO
 // rates. How far full Amount takes each is in defaults.h. Only LFO 1 can go to LFO 2's Rate and
 // Amount (see lfoCanTarget()).
 enum LfoDest
@@ -135,6 +137,7 @@ enum LfoDest
   LFO_DEST_OSC_MIX,
   LFO_DEST_RESONANCE,
   LFO_DEST_PULSE_WIDTH, // only Square has a width to change
+  LFO_DEST_SUPERSAW_SPREAD, // only Supersaw has a spread
   LFO_DEST_PAN,
   LFO_DEST_NOISE,
   LFO_DEST_TONE,
@@ -218,6 +221,9 @@ float lfoDepthFromParam(float value);
 float detuneRatioFromParam(float value);
 float osc2LevelFromParam(float value); // the primary gets 1 minus this
 float pulseWidthPercentFromParam(float value);
+// Supersaw's knobs, 0-1 as the JP-8000's were; its oscillator applies their curves (supersaw.h).
+float supersawSpreadFromParam(float value);
+float supersawMixFromParam(float value);
 float noiseLevelFromParam(float value); // 0-1; NOISE_MAX_GAIN scales it into each voice
 float panFromParam(float value); // -1 hard left, 0 center, 1 hard right
 // Semitones either way: an octave and a fifth. Not in defaults.h, since intervalNames in

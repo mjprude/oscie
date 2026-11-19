@@ -2,7 +2,11 @@
 
 #include <Arduino.h>
 
-// Current oscillator pair. Types are WAVEFORM_* constants from the Audio library.
+// Not one of the Audio library's WAVEFORM_* constants: osc 1's Supersaw, seven saws in one.
+constexpr short WAVE_SUPERSAW = 100;
+
+// Current oscillator pair. Types are WAVEFORM_* constants from the Audio library, or WAVE_SUPERSAW
+// (osc 1 only).
 struct WaveReadout
 {
   const char *primaryName;

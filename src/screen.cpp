@@ -66,9 +66,11 @@ void renderControlScreen(const WaveReadout &wave)
   display.setTextSize(1);
   display.setTextColor(SSD1306_WHITE);
   display.setCursor(0, 0);
+  // "Wave: Supersaw + Square" is two characters too many for the line, so long pairs lose the spaces.
+  const bool roomForSpaces = strlen(wave.primaryName) + strlen(wave.detuneName) <= 12;
   display.print("Wave: ");
   display.print(wave.primaryName);
-  display.print(" + ");
+  display.print(roomForSpaces ? " + " : "+");
   display.print(wave.detuneName);
 
   // Left column: sliders. Right column: pots.
@@ -407,14 +409,14 @@ float waveShapeValue(short type, float phase)
   }
 }
 
-// A few cycles of a waveform shape, centered on (centerX, centerY).
-void drawWave(int centerX, int centerY, int width, int halfHeight, float cycles, short type)
+// A few cycles of a waveform shape, centered on (centerX, centerY), starting phase cycles in.
+void drawTrace(int centerX, int centerY, int width, int halfHeight, float cycles, short type, float phase)
 {
   const int left = centerX - width / 2;
   int prevY = 0;
   for (int i = 0; i <= width; ++i)
   {
-    const float position = (static_cast<float>(i) / width) * cycles;
+    const float position = (static_cast<float>(i) / width) * cycles + phase;
     const float phase = position - floorf(position);
     const int y = centerY - static_cast<int>(roundf(waveShapeValue(type, phase) * halfHeight));
     if (i > 0)
@@ -423,6 +425,20 @@ void drawWave(int centerX, int centerY, int width, int halfHeight, float cycles,
     }
     prevY = y;
   }
+}
+
+// A few cycles of a waveform shape, centered on (centerX, centerY). Supersaw is the saw doubled:
+// two of them, one a little above and ahead of the other, in the same height as one.
+void drawWave(int centerX, int centerY, int width, int halfHeight, float cycles, short type)
+{
+  if (type == WAVE_SUPERSAW)
+  {
+    const int lift = max(1, halfHeight / 3);
+    drawTrace(centerX, centerY + lift, width, halfHeight - lift, cycles, WAVEFORM_SAWTOOTH, 0.0f);
+    drawTrace(centerX, centerY - lift, width, halfHeight - lift, cycles, WAVEFORM_SAWTOOTH, 0.15f);
+    return;
+  }
+  drawTrace(centerX, centerY, width, halfHeight, cycles, type, 0.0f);
 }
 
 void drawEye(int centerX, short type)

@@ -6,6 +6,7 @@
 #include "defaults.h"
 #include "lfo_waveform.h"
 #include "params.h"
+#include "supersaw.h"
 
 // Pans a mono input to two outputs, left and right, like a balance: centered, both are at full,
 // and panning turns the far side down. A mixer's gain jumps straight to a new value, which clicks
@@ -78,10 +79,18 @@ AudioSynthWaveformModulated detune3; //xy=100,345
 AudioSynthWaveformModulated detune4; //xy=100,455
 AudioSynthWaveformModulated detune5; //xy=100,565
 AudioSynthWaveformModulated detune6; //xy=100,675
+// Each voice's supersaw, which plays in osc 1's place when osc 1 is Supersaw (waveform1-6 are then
+// silent). Input 0 takes lfoToOsc1, like waveform1-6.
+AudioSynthSupersaw supersaw1; //xy=100,145
+AudioSynthSupersaw supersaw2; //xy=100,255
+AudioSynthSupersaw supersaw3; //xy=100,365
+AudioSynthSupersaw supersaw4; //xy=100,475
+AudioSynthSupersaw supersaw5; //xy=100,585
+AudioSynthSupersaw supersaw6; //xy=100,695
 // Pink noise, shared by every voice: each mixes in its own amount (Noise, scaled by velocity).
 AudioSynthNoisePink pinkNoise; //xy=100,740
 // Each voice's oscillator pair and the noise, summed before its filter (an input only takes one
-// connection): ch0 osc 1, ch1 osc 2, ch2 noise.
+// connection): ch0 osc 1, ch1 osc 2, ch2 noise, ch3 the supersaw (osc 1 when it's Supersaw).
 AudioMixer4 oscMix1; //xy=280,105
 AudioMixer4 oscMix2; //xy=280,215
 AudioMixer4 oscMix3; //xy=280,325
@@ -194,6 +203,12 @@ AudioConnection patchCordNoise3(pinkNoise, 0, oscMix3, 2);
 AudioConnection patchCordNoise4(pinkNoise, 0, oscMix4, 2);
 AudioConnection patchCordNoise5(pinkNoise, 0, oscMix5, 2);
 AudioConnection patchCordNoise6(pinkNoise, 0, oscMix6, 2);
+AudioConnection patchCordSupersaw1(supersaw1, 0, oscMix1, 3);
+AudioConnection patchCordSupersaw2(supersaw2, 0, oscMix2, 3);
+AudioConnection patchCordSupersaw3(supersaw3, 0, oscMix3, 3);
+AudioConnection patchCordSupersaw4(supersaw4, 0, oscMix4, 3);
+AudioConnection patchCordSupersaw5(supersaw5, 0, oscMix5, 3);
+AudioConnection patchCordSupersaw6(supersaw6, 0, oscMix6, 3);
 AudioConnection patchCordOscMix1(oscMix1, 0, voiceFilter1, 0);
 AudioConnection patchCordOscMix2(oscMix2, 0, voiceFilter2, 0);
 AudioConnection patchCordOscMix3(oscMix3, 0, voiceFilter3, 0);
@@ -259,6 +274,12 @@ AudioConnection patchCordLfoOsc3(lfoToOsc1, 0, waveform3, 0);
 AudioConnection patchCordLfoOsc4(lfoToOsc1, 0, waveform4, 0);
 AudioConnection patchCordLfoOsc5(lfoToOsc1, 0, waveform5, 0);
 AudioConnection patchCordLfoOsc6(lfoToOsc1, 0, waveform6, 0);
+AudioConnection patchCordLfoSupersaw1(lfoToOsc1, 0, supersaw1, 0);
+AudioConnection patchCordLfoSupersaw2(lfoToOsc1, 0, supersaw2, 0);
+AudioConnection patchCordLfoSupersaw3(lfoToOsc1, 0, supersaw3, 0);
+AudioConnection patchCordLfoSupersaw4(lfoToOsc1, 0, supersaw4, 0);
+AudioConnection patchCordLfoSupersaw5(lfoToOsc1, 0, supersaw5, 0);
+AudioConnection patchCordLfoSupersaw6(lfoToOsc1, 0, supersaw6, 0);
 AudioConnection patchCordLfoDetune1(lfoToOsc2, 0, detune1, 0);
 AudioConnection patchCordLfoDetune2(lfoToOsc2, 0, detune2, 0);
 AudioConnection patchCordLfoDetune3(lfoToOsc2, 0, detune3, 0);
@@ -340,6 +361,8 @@ AudioSynthWaveformModulated *const oscillators[NUM_VOICES] = {
     &waveform1, &waveform2, &waveform3, &waveform4, &waveform5, &waveform6};
 AudioSynthWaveformModulated *const detuneOscillators[NUM_VOICES] = {
     &detune1, &detune2, &detune3, &detune4, &detune5, &detune6};
+AudioSynthSupersaw *const supersaws[NUM_VOICES] = {
+    &supersaw1, &supersaw2, &supersaw3, &supersaw4, &supersaw5, &supersaw6};
 AudioMixer4 *const oscMixes[NUM_VOICES] = {&oscMix1, &oscMix2, &oscMix3, &oscMix4, &oscMix5, &oscMix6};
 AudioEffectEnvelope *const envelopes[NUM_VOICES] = {
     &envelope1, &envelope2, &envelope3, &envelope4, &envelope5, &envelope6};
@@ -361,9 +384,13 @@ const WaveShape waveShapes[] = {
     {"Saw", WAVEFORM_SAWTOOTH},
     {"Tri", WAVEFORM_TRIANGLE},
     {"Sine", WAVEFORM_SINE},
+    {"Supersaw", WAVE_SUPERSAW}, // osc 1 only, played by supersaws[] instead of oscillators[]
 };
 
 constexpr int NUM_WAVE_SHAPES = sizeof(waveShapes) / sizeof(waveShapes[0]);
+constexpr int SHAPE_SUPERSAW = NUM_WAVE_SHAPES - 1;
+// The shapes osc 2 can play: all but Supersaw.
+constexpr int NUM_OSC2_SHAPES = NUM_WAVE_SHAPES - 1;
 
 struct WaveCombo
 {
@@ -371,30 +398,46 @@ struct WaveCombo
   int detune;
 };
 
-// Every unordered pair of shapes, including doubles (Sine+Sine, Sine+Saw, ...).
-constexpr int NUM_WAVE_COMBOS = NUM_WAVE_SHAPES * (NUM_WAVE_SHAPES + 1) / 2;
+// Every unordered pair of the shapes osc 2 can play, including doubles (Sine+Sine, Sine+Saw, ...),
+// then Supersaw with each of them.
+constexpr int NUM_WAVE_COMBOS = NUM_OSC2_SHAPES * (NUM_OSC2_SHAPES + 1) / 2 + NUM_OSC2_SHAPES;
 WaveCombo waveCombos[NUM_WAVE_COMBOS];
 int waveComboIndex = 0;
 
 void buildWaveCombos()
 {
   int n = 0;
-  for (int a = 0; a < NUM_WAVE_SHAPES; ++a)
+  for (int a = 0; a < NUM_OSC2_SHAPES; ++a)
   {
-    for (int b = a; b < NUM_WAVE_SHAPES; ++b)
+    for (int b = a; b < NUM_OSC2_SHAPES; ++b)
     {
       waveCombos[n++] = {a, b};
     }
   }
+  for (int b = 0; b < NUM_OSC2_SHAPES; ++b)
+  {
+    waveCombos[n++] = {SHAPE_SUPERSAW, b};
+  }
 }
+
+bool supersawOn()
+{
+  return waveCombos[waveComboIndex].primary == SHAPE_SUPERSAW;
+}
+
+void setVoiceLevels(int voice);
 
 void applyWaveCombo(int comboIndex)
 {
   const WaveCombo &combo = waveCombos[comboIndex];
   for (int i = 0; i < NUM_VOICES; ++i)
   {
-    oscillators[i]->begin(waveShapes[combo.primary].type);
+    if (combo.primary != SHAPE_SUPERSAW)
+    {
+      oscillators[i]->begin(waveShapes[combo.primary].type);
+    }
     detuneOscillators[i]->begin(waveShapes[combo.detune].type);
+    setVoiceLevels(i);
   }
 }
 
@@ -424,7 +467,8 @@ float processorUsage(T *const (&objects)[N])
 SynthCpu synthCpu()
 {
   SynthCpu cpu;
-  cpu.voices = pinkNoise.processorUsage() + processorUsage(oscillators) + processorUsage(detuneOscillators) + processorUsage(oscMixes) +
+  cpu.voices = pinkNoise.processorUsage() + processorUsage(oscillators) + processorUsage(detuneOscillators) +
+               processorUsage(supersaws) + processorUsage(oscMixes) +
                processorUsage(filterEnvelopes) + processorUsage(filterMods) + processorUsage(voiceFilters) +
                processorUsage(envelopes);
   cpu.reverb = reverbSend.processorUsage() + plateReverb.processorUsage();
@@ -505,7 +549,17 @@ void setVoicePitch(int voice)
 {
   const float freq = voices[voice].frequency * powf(2.0f, currentOctaveShift);
   oscillators[voice]->frequency(freq);
+  supersaws[voice]->frequency(freq);
   detuneOscillators[voice]->frequency(freq * currentOsc2Ratio);
+}
+
+// Osc 1 is either its oscillator or its supersaw, and the other stays silent, which skips its work.
+void setVoiceLevels(int voice)
+{
+  const float level = OSC_LEVEL * voices[voice].velocityGain;
+  oscillators[voice]->amplitude(supersawOn() ? 0.0f : level);
+  supersaws[voice]->amplitude(supersawOn() ? level : 0.0f);
+  detuneOscillators[voice]->amplitude(level);
 }
 
 void stopVoice(int voice)
@@ -547,8 +601,7 @@ void synthNoteOn(int note, float velocity)
   voices[voice] = {true, note, frequency, velocityGain, ++voiceStampCounter};
   setVoicePitch(voice);
   setVoiceNoise(voice);
-  oscillators[voice]->amplitude(OSC_LEVEL * velocityGain);
-  detuneOscillators[voice]->amplitude(OSC_LEVEL * velocityGain);
+  setVoiceLevels(voice);
   envelopes[voice]->noteOn();
   filterEnvelopes[voice]->noteOn();
 }
@@ -765,9 +818,10 @@ void synthBegin()
   buildWaveCombos();
   for (int i = 0; i < NUM_VOICES; ++i)
   {
-    oscillators[i]->amplitude(OSC_LEVEL);
+    // Their levels come from applyWaveCombo() and each note: osc 1 and osc 2 match, and Osc Mix
+    // balances them.
     oscillators[i]->frequencyModulation(LFO_PITCH_OCTAVES);
-    detuneOscillators[i]->amplitude(OSC_LEVEL); // matches the primary; Osc Mix balances them
+    supersaws[i]->frequencyModulation(LFO_PITCH_OCTAVES);
     detuneOscillators[i]->frequencyModulation(LFO_PITCH_OCTAVES);
     voiceFilters[i]->octaveControl(FILTER_ENV_OCTAVES);
   }
@@ -882,6 +936,7 @@ void synthUpdate()
   } softwareTargets[] = {
       {PARAM_OSC_MIX, LFO_DEST_OSC_MIX},
       {PARAM_RESONANCE, LFO_DEST_RESONANCE},
+      {PARAM_SUPERSAW_SPREAD, LFO_DEST_SUPERSAW_SPREAD},
       {PARAM_PAN, LFO_DEST_PAN},
       {PARAM_NOISE, LFO_DEST_NOISE},
   };
@@ -921,6 +976,12 @@ void synthUpdate()
   {
     mix->gain(0, 1.0f - osc2Level);
     mix->gain(1, osc2Level);
+    mix->gain(3, 1.0f - osc2Level);
+  }
+  for (AudioSynthSupersaw *saw : supersaws)
+  {
+    saw->spread(supersawSpreadFromParam(soundValues[PARAM_SUPERSAW_SPREAD]));
+    saw->mix(supersawMixFromParam(soundValues[PARAM_SUPERSAW_MIX]));
   }
   currentNoiseGain = NOISE_MAX_GAIN * noiseLevelFromParam(soundValues[PARAM_NOISE]);
   // At 0 amplitude the noise skips its work and sends nothing, and the voice mixers skip it too.

@@ -38,6 +38,10 @@ constexpr float DEFAULT_OSC2_LEVEL = 0.4f; // Osc Mix: 0 is all osc 1, 1 all osc
 constexpr float DEFAULT_OSC2_SEMITONES = 0.0f;
 constexpr float DEFAULT_DETUNE_CENTS = 3.0f;
 constexpr float DEFAULT_PULSE_WIDTH_PERCENT = 50.0f; // Square's duty cycle: 50 is a true square
+// Supersaw's knobs, along the JP-8000's: Spread detunes its outer saws from the middle one (barely
+// at all across the first half, then fast), and Saw Mix brings them up against it.
+constexpr float DEFAULT_SUPERSAW_SPREAD_PERCENT = 50.0f;
+constexpr float DEFAULT_SUPERSAW_MIX_PERCENT = 75.0f;
 constexpr float DEFAULT_NOISE_PERCENT = 0.0f;        // pink noise, on top of the oscillators
 
 // LFOs. A rate of 0 is off. They run from the start, so turning up Amount does something as soon
@@ -82,6 +86,7 @@ constexpr KnobSet knobSets[] = {
     {"Filter Env", {PARAM_FILTER_ATTACK, PARAM_FILTER_DECAY, PARAM_FILTER_SUSTAIN, PARAM_FILTER_RELEASE}},
     {"Filter", {PARAM_CUTOFF, PARAM_RESONANCE, PARAM_FILTER_ENV_AMOUNT, PARAM_FILTER_DECAY}},
     {"Oscillator", {PARAM_OSC_MIX, PARAM_OSC2_TUNE, PARAM_DETUNE, PARAM_NOISE}},
+    {"Supersaw", {PARAM_SUPERSAW_SPREAD, PARAM_SUPERSAW_MIX, PARAM_OSC_MIX, PARAM_OSC2_TUNE}},
     {"LFOs", {PARAM_LFO1_RATE, PARAM_LFO1_AMOUNT, PARAM_LFO2_RATE, PARAM_LFO2_AMOUNT}},
     {"Effects", {PARAM_REVERB, PARAM_REVERB_ROOM, PARAM_DELAY_MIX, PARAM_DELAY_TIME}},
     {"Delay", {PARAM_DELAY_TIME, PARAM_DELAY_MIX, PARAM_DELAY_FEEDBACK, PARAM_REVERB}},
@@ -140,8 +145,8 @@ constexpr float LFO_MAX_HZ = 80.0f;
 // What full LFO Amount does to each destination: Cutoff and the pitches swing this many octaves
 // either way, and PWM swings the pulse width this much either way (0.45 is 45%; past 0 or 100% it
 // goes silent for a moment). Amplitude goes from silent to full, and the rest (Osc Mix,
-// Resonance, Pan, Noise, Tone, Filter Env and LFO 2's Rate and Amt) across their whole range, so
-// they have no setting here. LFO 2's Rate swings in its knob's exponential steps, and never off.
+// Resonance, Saw Spread, Pan, Noise, Tone, Filter Env and LFO 2's Rate and Amt) across their whole
+// range, so they have no setting here. LFO 2's Rate swings in its knob's exponential steps, and never off.
 constexpr float LFO_CUTOFF_OCTAVES = 3.0f;
 constexpr float LFO_PITCH_OCTAVES = 1.0f;
 constexpr float LFO_PWM_DEPTH = 0.45f;

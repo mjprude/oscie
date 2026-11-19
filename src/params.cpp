@@ -18,6 +18,7 @@ const LfoDestDef lfoDestDefs[NUM_LFO_DESTS] = {
     {"Osc Mix", "osc_mix"},
     {"Resonance", "resonance"},
     {"PWM", "pulse_width"},
+    {"Saw Spread", "supersaw_spread"},
     {"Pan", "pan"},
     {"Noise", "noise"},
     {"Tone", "tone"},
@@ -544,6 +545,31 @@ void formatPulseWidth(char *buf, size_t len, float value)
   formatValue(buf, len, pulseWidthPercentFromParam(value), 0, "%");
 }
 
+float supersawSpreadFromParam(float value)
+{
+  return value;
+}
+
+float supersawMixFromParam(float value)
+{
+  return value;
+}
+
+float percentFromParam(float value)
+{
+  return value * 100.0f;
+}
+
+float paramFromPercent(float percent)
+{
+  return percent / 100.0f;
+}
+
+void formatPercent(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, percentFromParam(value), 0, "%");
+}
+
 float noiseLevelFromParam(float value)
 {
   return value;
@@ -636,6 +662,10 @@ const ParamDef paramDefs[NUM_PARAMS] = {
     {"Pulse Wdth", "PWd", "PULSE-WID", "PULSE\nWIDTH", "pulse_width", SECTION_OSCILLATORS,
      paramFromPulseWidthPercent(DEFAULT_PULSE_WIDTH_PERCENT), pulseWidthPercentFromParam, paramFromPulseWidthPercent,
      formatPulseWidth},
+    {"Saw Spread", "Spr", "SAW-SPREAD", "SUPRSAW\nSPREAD", "supersaw_spread", SECTION_OSCILLATORS,
+     paramFromPercent(DEFAULT_SUPERSAW_SPREAD_PERCENT), percentFromParam, paramFromPercent, formatPercent},
+    {"Saw Mix", "SMx", "SAW-MIX", "SUPRSAW\nMIX", "supersaw_mix", SECTION_OSCILLATORS,
+     paramFromPercent(DEFAULT_SUPERSAW_MIX_PERCENT), percentFromParam, paramFromPercent, formatPercent},
     {"Noise", "Noi", "NOISE", "PINK\nNOISE", "noise", SECTION_OSCILLATORS, paramFromNoisePercent(DEFAULT_NOISE_PERCENT),
      noisePercentFromParam, paramFromNoisePercent, formatNoise},
 
