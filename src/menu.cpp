@@ -175,8 +175,8 @@ void onAssignTap(int param)
   returnToStop();
 }
 
-// Every param the knob can take (not ones another knob drives), under section headings, opening
-// on its current param.
+// Every param the knob can take (not ones another knob or the volume knob drives), under section
+// headings, opening on its current param.
 void showAssignList(int control)
 {
   beginList(nullptr, onAssignTap);
@@ -185,7 +185,7 @@ void showAssignList(int control)
   int lastSection = -1;
   for (int param = 0; param < NUM_PARAMS; ++param)
   {
-    if (controlOwningParam(param, control) >= 0)
+    if (param == VOLUME_KNOB_PARAM || controlOwningParam(param, control) >= 0)
     {
       continue;
     }

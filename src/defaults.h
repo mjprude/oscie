@@ -59,6 +59,8 @@ constexpr float DEFAULT_DELAY_FEEDBACK_PERCENT = 40.0f;
 // Output. Pan is part of the sound and saved in patches; Volume belongs to the instrument and isn't.
 constexpr float DEFAULT_PAN = 0.0f;         // -1 hard left, 0 center, 1 hard right
 constexpr float DEFAULT_VOLUME_DB = -10.0f; // down to -VOLUME_RANGE_DB
+// What the volume knob (VOLUME_KNOB_PIN) drives.
+constexpr int VOLUME_KNOB_PARAM = PARAM_VOLUME;
 
 // What each knob drives, S1-S4 then P1-P4, until a patch says otherwise, and in the Default patch.
 // Decay is the amp envelope's odd one out: Sustain decides between a pad and a pluck, where Decay
@@ -84,7 +86,7 @@ constexpr KnobSet knobSets[] = {
     {"Effects", {PARAM_REVERB, PARAM_REVERB_ROOM, PARAM_DELAY_MIX, PARAM_DELAY_TIME}},
     {"Delay", {PARAM_DELAY_TIME, PARAM_DELAY_MIX, PARAM_DELAY_FEEDBACK, PARAM_REVERB}},
     {"Live", {PARAM_CUTOFF, PARAM_RESONANCE, PARAM_LFO1_RATE, PARAM_LFO1_AMOUNT}},
-    {"Drive", {PARAM_DRIVE, PARAM_TONE, PARAM_NOISE, PARAM_VOLUME}},
+    {"Drive", {PARAM_DRIVE, PARAM_TONE, PARAM_NOISE, PARAM_CUTOFF}},
 };
 
 // Where each LFO goes, LFO 1 then LFO 2: LFO_DEST_CUTOFF, LFO_DEST_PITCH and so on, or
@@ -226,3 +228,10 @@ constexpr float PICKUP_WINDOW = 0.02f;
 // How far either side of the middle of its travel the Pan knob stays at center, as a fraction of
 // the travel.
 constexpr float PAN_CENTER_DETENT = 0.03f;
+// The volume knob's wires pick up noise, so it averages VOLUME_KNOB_SAMPLES reads and needs bigger
+// moves than the other knobs to count. The last VOLUME_KNOB_END_ZONE of its travel at either end
+// is all mute or all full, so the ends are easy to hit.
+constexpr int VOLUME_KNOB_SAMPLES = 8;
+constexpr float VOLUME_KNOB_WAKE_DELTA = 0.06f;
+constexpr float VOLUME_KNOB_MOVE_DELTA = 0.02f;
+constexpr float VOLUME_KNOB_END_ZONE = 0.05f;

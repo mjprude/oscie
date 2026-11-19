@@ -43,5 +43,10 @@ void applyControls(const ControlsInput &input, bool (*mayDrive)(int control));
 void controlNeedsPickup(int control);
 void allControlsNeedPickup();
 
+// Sets VOLUME_KNOB_PARAM from the volume knob, directly, with no pickup: at startup, and then
+// whenever the knob moves, so a resting knob leaves the param to the serial commands. Returns
+// whether it moved; one at rest has to move VOLUME_KNOB_WAKE_DELTA to count.
+bool applyVolumeKnob();
+
 // Which way the changed knob has to move to pick up its param: 1 up, -1 down, 0 if it has.
 int pickupHint(const ControlsInput &input);

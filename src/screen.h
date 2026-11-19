@@ -47,6 +47,7 @@ struct MenuReadout
 // Values for screenUpdate's changedControl: 0-7 are the controls (S1-S4, P1-P4).
 constexpr int SCREEN_CONTROL_NONE = -1;
 constexpr int SCREEN_CONTROL_WAVE = 8;
+constexpr int SCREEN_CONTROL_VOLUME = 9; // the volume knob, which drives VOLUME_KNOB_PARAM
 
 // What the screen shows when no menu is up: the face (with the scope), the layout (each knob's
 // param, placed like the panel), or the controls list (every knob's value).

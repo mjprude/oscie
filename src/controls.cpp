@@ -208,6 +208,46 @@ void applyControls(const ControlsInput &input, bool (*mayDrive)(int control))
   controlsRead = true;
 }
 
+// Mute through the bottom end zone, full through the top one, and the travel between stretched to
+// fill the rest.
+float volumeFromReading(float reading)
+{
+  return constrain((reading - VOLUME_KNOB_END_ZONE) / (1.0f - 2.0f * VOLUME_KNOB_END_ZONE), 0.0f, 1.0f);
+}
+
+bool applyVolumeKnob()
+{
+  static ControlChangeState state = {};
+  uint32_t sum = 0;
+  for (int i = 0; i < VOLUME_KNOB_SAMPLES; ++i)
+  {
+    sum += analogRead(VOLUME_KNOB_PIN);
+  }
+  const float reading = static_cast<float>(sum) / (VOLUME_KNOB_SAMPLES * 4095.0f);
+  const float volume = volumeFromReading(reading);
+  if (!state.initialized)
+  {
+    state.lastValue = reading;
+    state.initialized = true;
+    paramValues[VOLUME_KNOB_PARAM] = volume;
+    return false;
+  }
+
+  // Reaching mute or full counts on a smaller move, so a knob turned slowly into an end still
+  // lands there.
+  const bool moving = state.lastMoveMs != 0 && millis() - state.lastMoveMs < CONTROL_SETTLE_MS;
+  const bool reachedEnd = (volume == 0.0f || volume == 1.0f) && volume != paramValues[VOLUME_KNOB_PARAM];
+  const float delta = fabsf(reading - state.lastValue);
+  if (delta <= (moving || reachedEnd ? VOLUME_KNOB_MOVE_DELTA : VOLUME_KNOB_WAKE_DELTA))
+  {
+    return false;
+  }
+  state.lastValue = reading;
+  state.lastMoveMs = millis();
+  paramValues[VOLUME_KNOB_PARAM] = volume;
+  return true;
+}
+
 int pickupHint(const ControlsInput &input)
 {
   const int control = input.changedControl;

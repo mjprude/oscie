@@ -846,6 +846,8 @@ float host::takeOutputPeak()
 
 void host::runFirmware(const std::atomic<bool> &running)
 {
+  // The panel has no volume knob, so it rests where the default volume would be.
+  analogLevel[VOLUME_KNOB_PIN] = paramDefs[VOLUME_KNOB_PARAM].defaultValue;
   setup();
   while (running)
   {

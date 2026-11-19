@@ -1,5 +1,6 @@
 #include "screen.h"
 
+#include "defaults.h"
 #include "params.h"
 #include "pins.h"
 
@@ -46,10 +47,16 @@ constexpr int LEFT_EYE_CENTER_X = 32;
 constexpr int RIGHT_EYE_CENTER_X = 96;
 constexpr float EYE_CYCLES = 2.0f;
 
+// The param a control (or the volume knob) is driving.
+int paramForControl(int control)
+{
+  return control == SCREEN_CONTROL_VOLUME ? VOLUME_KNOB_PARAM : controlParam[control];
+}
+
 // Value text for whatever param a control is driving.
 void formatControl(char *buf, size_t len, int control)
 {
-  const int param = controlParam[control];
+  const int param = paramForControl(control);
   paramDefs[param].format(buf, len, paramValues[param]);
 }
 
@@ -102,7 +109,7 @@ void drawArrow(int x, int y, int direction)
 // either side of the value show which way to move it.
 void renderOverlay(int control, int pickupHint)
 {
-  const ParamDef &def = paramDefs[controlParam[control]];
+  const ParamDef &def = paramDefs[paramForControl(control)];
   char value[16];
   formatControl(value, sizeof(value), control);
 
@@ -711,8 +718,8 @@ void screenUpdate(int changedControl, int pickupHint, const WaveReadout &wave, c
     return;
   }
 
-  // On the face or the layout, a moving pot or slider takes over the screen with its value. Wave
-  // changes show up in the eyes, so they don't.
+  // On the face or the layout, a moving pot, slider or the volume knob takes over the screen with
+  // its value. Wave changes show up in the eyes, so they don't.
   if (changedControl != SCREEN_CONTROL_NONE && changedControl != SCREEN_CONTROL_WAVE)
   {
     overlayControl = changedControl;

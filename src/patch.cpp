@@ -164,7 +164,7 @@ bool layoutIsValid(const int layout[NUM_CONTROLS])
 {
   for (int i = 0; i < NUM_CONTROLS; ++i)
   {
-    if (layout[i] < 0 || layout[i] >= NUM_PARAMS)
+    if (layout[i] < 0 || layout[i] >= NUM_PARAMS || layout[i] == VOLUME_KNOB_PARAM)
     {
       return false;
     }

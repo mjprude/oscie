@@ -92,13 +92,21 @@ void loop()
   }
 
   applyControls(input, menuLetsControlDrive);
+  const bool volumeChanged = applyVolumeKnob();
   updateLastUsed();
 
   synthUpdate();
   showLfosOnEncoderLed();
 
-  screenUpdate(waveChanged ? SCREEN_CONTROL_WAVE : input.changedControl, pickupHint(input),
-               synthWaveReadout(), menuReadout());
+  if (volumeChanged)
+  {
+    screenUpdate(SCREEN_CONTROL_VOLUME, 0, synthWaveReadout(), menuReadout());
+  }
+  else
+  {
+    screenUpdate(waveChanged ? SCREEN_CONTROL_WAVE : input.changedControl, pickupHint(input),
+                 synthWaveReadout(), menuReadout());
+  }
 
   bool keyDown[NUM_KEYS] = {};
   for (size_t k = 0; k < NUM_KEYS; ++k)
