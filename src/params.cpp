@@ -146,12 +146,6 @@ float filterEnvOctavesFromParam(float value)
   return value * FILTER_ENV_OCTAVES;
 }
 
-// Bottom of the range is fully dry and bypasses the chorus.
-float chorusMixFromParam(float value)
-{
-  return (value <= 0.01f) ? 0.0f : value;
-}
-
 // Bottom of the range is fully dry and bypasses the reverb.
 float reverbMixFromParam(float value)
 {
@@ -270,19 +264,6 @@ void formatCutoff(char *buf, size_t len, float value)
 void formatResonance(char *buf, size_t len, float value)
 {
   formatValue(buf, len, resonanceFromParam(value), 2, "");
-}
-
-void formatChorus(char *buf, size_t len, float value)
-{
-  const float mix = chorusMixFromParam(value);
-  if (mix > 0.0f)
-  {
-    formatValue(buf, len, mix * 100.0f, 0, "%");
-  }
-  else
-  {
-    snprintf(buf, len, "off");
-  }
 }
 
 void formatReverb(char *buf, size_t len, float value)
@@ -493,11 +474,6 @@ float paramFromDelayFeedbackPercent(float percent)
   return percent / 100.0f / DELAY_MAX_FEEDBACK;
 }
 
-float paramFromChorusMix(float mix)
-{
-  return (mix <= 0.0f) ? 0.0f : max(mix, JUST_ABOVE_OFF);
-}
-
 float paramFromReverbMix(float mix)
 {
   return (mix <= 0.0f) ? 0.0f : max(mix, JUST_ABOVE_OFF);
@@ -544,6 +520,40 @@ void formatDrive(char *buf, size_t len, float value)
 }
 
 // Exponential, like the cutoff.
+float chorusHzFromParam(float value)
+{
+  if (value <= CHORUS_OFF_ZONE)
+  {
+    return 0.0f;
+  }
+  const float x = (value - CHORUS_OFF_ZONE) / (1.0f - CHORUS_OFF_ZONE);
+  return CHORUS_MIN_HZ * powf(CHORUS_MAX_HZ / CHORUS_MIN_HZ, x);
+}
+
+float paramFromChorusHz(float hz)
+{
+  if (hz <= 0.0f)
+  {
+    return 0.0f;
+  }
+  const float x = constrain(logf(hz / CHORUS_MIN_HZ) / logf(CHORUS_MAX_HZ / CHORUS_MIN_HZ), 0.0f, 1.0f);
+  // Just past the off zone at the slowest, so a slow chorus doesn't load as off.
+  return max(CHORUS_OFF_ZONE + x * (1.0f - CHORUS_OFF_ZONE), CHORUS_OFF_ZONE + 0.001f);
+}
+
+void formatChorus(char *buf, size_t len, float value)
+{
+  const float hz = chorusHzFromParam(value);
+  if (hz > 0.0f)
+  {
+    formatValue(buf, len, hz, 2, "Hz");
+  }
+  else
+  {
+    snprintf(buf, len, "off");
+  }
+}
+
 float toneHzFromParam(float value)
 {
   return TONE_MIN_HZ * powf(TONE_MAX_HZ / TONE_MIN_HZ, value);
@@ -709,8 +719,8 @@ const ParamDef paramDefs[NUM_PARAMS] = {
      drivePercentFromParam, paramFromDrivePercent, formatDrive},
     {"Tone", "Ton", "TONE", "OUTPUT\nTONE", "tone", SECTION_EFFECTS, paramFromToneHz(DEFAULT_TONE_HZ),
      toneHzFromParam, paramFromToneHz, formatTone},
-    {"Chorus", "Cho", "CHORUS", "CHORUS\nMIX", "chorus", SECTION_EFFECTS, paramFromChorusMix(DEFAULT_CHORUS_MIX),
-     chorusMixFromParam, paramFromChorusMix, formatChorus},
+    {"Chorus", "Cho", "CHORUS", "CHORUS\nRATE", "chorus", SECTION_EFFECTS, paramFromChorusHz(DEFAULT_CHORUS_HZ),
+     chorusHzFromParam, paramFromChorusHz, formatChorus},
     {"Reverb Mix", "Rvb", "REVERB-MIX", "REVERB\nMIX", "reverb", SECTION_EFFECTS, paramFromReverbMix(DEFAULT_REVERB_MIX),
      reverbMixFromParam, paramFromReverbMix, formatReverb},
     {"Room Size", "Rom", "REVB-ROOM", "REVERB\nROOM", "reverb_room", SECTION_EFFECTS, paramFromReverbRoom(DEFAULT_REVERB_ROOM),

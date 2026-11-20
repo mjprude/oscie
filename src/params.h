@@ -211,7 +211,7 @@ float resonanceFromParam(float value);
 float filterEnvOctavesFromParam(float value);
 float drivePercentFromParam(float value); // 0 is the mix's usual gentle saturation
 float toneHzFromParam(float value);
-float chorusMixFromParam(float value);  // 0 when the chorus is bypassed
+float chorusHzFromParam(float value);   // 0 when the chorus is off
 float reverbMixFromParam(float value);  // 0 when the reverb is bypassed
 float reverbRoomFromParam(float value); // the reverb's size, 0-1: longer tails
 float delayMsFromParam(float value);

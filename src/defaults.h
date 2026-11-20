@@ -54,7 +54,9 @@ constexpr float DEFAULT_LFO2_AMOUNT_PERCENT = 5.0f;
 // Effects. A mix of 0 is off. Drive at 0 is the gentle saturation the mix has always had.
 constexpr float DEFAULT_DRIVE_PERCENT = 0.0f;
 constexpr float DEFAULT_TONE_HZ = 16000.0f; // the top of the range: as good as open
-constexpr float DEFAULT_CHORUS_MIX = 0.0f;  // 0-1, how much is chorused: 0.5 is the Juno's
+// The chorus's rate; 0 is off. The Juno-60's modes: I 0.513Hz, II 0.863Hz, I+II about 10Hz (see
+// CHORUS_MAX_WOBBLE).
+constexpr float DEFAULT_CHORUS_HZ = 0.0f;
 constexpr float DEFAULT_REVERB_MIX = 0.0f;  // 0-1
 constexpr float DEFAULT_REVERB_ROOM = 0.5f; // 0-1: bigger rings on longer
 constexpr float DEFAULT_DELAY_TIME_MS = 300.0f;
@@ -123,6 +125,12 @@ constexpr float RESONANCE_MAX = 5.0f;
 // How far the filter envelope can open the cutoff, at full Env Amount.
 constexpr float FILTER_ENV_OCTAVES = 6.0f;
 
+// Chorus: off across the bottom CHORUS_OFF_ZONE of the knob's travel, so it's easy to find, then
+// its rate, exponential across the rest.
+constexpr float CHORUS_OFF_ZONE = 0.05f;
+constexpr float CHORUS_MIN_HZ = 0.1f;
+constexpr float CHORUS_MAX_HZ = 10.0f;
+
 // Drive's gain into its curve, exponential across the knob. Its bottom is the gentle saturation the
 // mix has always had; the mix reaches about an eighth of full scale per note, so it needs a lot.
 constexpr float DRIVE_MIN_GAIN = 1.0f;
@@ -183,14 +191,17 @@ constexpr float TUNING_A4_HZ = 440.0f;
 // down to -84dB, which is silent in practice.)
 constexpr float VELOCITY_RANGE_DB = 30.0f;
 
-// The chorus: the Juno-60's mode I, a triangle at CHORUS_RATE_HZ sweeping each side's delay
-// between CHORUS_MIN_MS and CHORUS_MAX_MS, the sides opposite. At Chorus 50%, the Juno's mix, the
-// dry and delayed sounds each play at CHORUS_GAIN, which keeps single notes as loud as with it off
-// and leaves a four-note chord 1dB down (tools/host-sim/tests/juno_chorus.cpp); 0.8 clips the
-// chord. Above 50% the dry sound fades out, to all delayed (a vibrato) at 100%.
-constexpr float CHORUS_RATE_HZ = 0.513f;
+// The chorus: the Juno-60's, a triangle at the Chorus rate sweeping each side's delay between
+// CHORUS_MIN_MS and CHORUS_MAX_MS, the sides opposite. Above about 1Hz the sweep narrows, so the
+// pitch never bends more than CHORUS_MAX_WOBBLE (0.008 is 0.8%, about 14 cents): the Juno's I
+// (0.38%) and II (0.64%) sweep the whole way, and at 9.75Hz it narrows to I+II's 0.4ms. CHORUS_MIX
+// is how much of the sound is delayed; 0.5 is the Juno's even mix, where the dry and delayed
+// sounds each play at CHORUS_GAIN. That keeps single notes as loud as with it off and leaves a
+// four-note chord 1dB down (tools/host-sim/tests/juno_chorus.cpp); 0.8 clips the chord.
 constexpr float CHORUS_MIN_MS = 1.66f;
 constexpr float CHORUS_MAX_MS = 5.35f;
+constexpr float CHORUS_MAX_WOBBLE = 0.008f;
+constexpr float CHORUS_MIX = 0.5f;
 constexpr float CHORUS_GAIN = 0.7f;
 
 // The delay's repeats lose treble above this on every pass, like a tape or analog delay.

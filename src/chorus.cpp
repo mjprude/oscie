@@ -16,7 +16,7 @@ inline int16_t saturate16(float x)
 
 AudioEffectJunoChorus::AudioEffectJunoChorus() : AudioStream(2, inputQueueArray) {}
 
-void AudioEffectJunoChorus::sweep(float hz, float minMs, float maxMs)
+void AudioEffectJunoChorus::sweep(float hz, float minMs, float maxMs, float maxWobble)
 {
   const float samplesPerMs = AUDIO_SAMPLE_RATE_EXACT / 1000.0f;
   // Room for the swing and for the interpolation's second sample.
@@ -25,7 +25,10 @@ void AudioEffectJunoChorus::sweep(float hz, float minMs, float maxMs)
   const float hi = constrain(maxMs * samplesPerMs, lo, longest);
   lfoIncrement = hz / AUDIO_SAMPLE_RATE_EXACT;
   centerDelay = 0.5f * (lo + hi);
-  delaySwing = 0.5f * (hi - lo);
+  // The triangle covers twice the swing each half cycle, so the delay changes by 4 * swing * hz
+  // samples a second, and the pitch by that over the sample rate.
+  const float widest = 0.5f * (hi - lo);
+  delaySwing = hz > 0.0f ? min(widest, maxWobble * AUDIO_SAMPLE_RATE_EXACT / (4.0f * hz)) : widest;
 }
 
 void AudioEffectJunoChorus::mix(float amount)
@@ -93,7 +96,9 @@ void AudioEffectJunoChorus::update()
   const float toneCoefficient = 1.0f - expf(-2.0f * (float)M_PI * BBD_TONE_HZ / AUDIO_SAMPLE_RATE_EXACT);
   const float increment = lfoIncrement;
   const float center = centerDelay;
-  const float swing = delaySwing;
+  const float fromSwing = currentSwing;
+  const float toSwing = delaySwing;
+  currentSwing = toSwing;
   const float gain = fullGain;
   for (int i = 0; i < AUDIO_BLOCK_SAMPLES; ++i)
   {
@@ -109,6 +114,7 @@ void AudioEffectJunoChorus::update()
       lfoPhase -= 1.0f;
     }
     const float triangle = lfoPhase < 0.5f ? 4.0f * lfoPhase - 1.0f : 3.0f - 4.0f * lfoPhase;
+    const float swing = fromSwing + (toSwing - fromSwing) * (i + 1) / AUDIO_BLOCK_SAMPLES;
 
     for (int side = 0; side < 2; ++side)
     {

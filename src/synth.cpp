@@ -848,7 +848,6 @@ void synthBegin()
     voiceFilters[i]->octaveControl(FILTER_ENV_OCTAVES);
   }
   toneFilter.octaveControl(TONE_OCTAVES);
-  chorus.sweep(CHORUS_RATE_HZ, CHORUS_MIN_MS, CHORUS_MAX_MS);
   chorus.dryAndWetGain(CHORUS_GAIN);
   applyWaveCombo(waveComboIndex);
 
@@ -1063,7 +1062,12 @@ void synthUpdate()
   // In mono, both sides average into the left and the right is silent. Pan does nothing there, so
   // it stays centered and the level matches stereo.
   panner.pan(monoOut ? 0.0f : panFromParam(soundValues[PARAM_PAN]));
-  chorus.mix(chorusMixFromParam(soundValues[PARAM_CHORUS]));
+  const float chorusHz = chorusHzFromParam(soundValues[PARAM_CHORUS]);
+  chorus.mix(chorusHz > 0.0f ? CHORUS_MIX : 0.0f);
+  if (chorusHz > 0.0f)
+  {
+    chorus.sweep(chorusHz, CHORUS_MIN_MS, CHORUS_MAX_MS, CHORUS_MAX_WOBBLE);
+  }
   const float leftLevel = monoOut ? 0.5f : 1.0f;
   const float crossLevel = monoOut ? 0.5f : 0.0f;
   const float rightLevel = monoOut ? 0.0f : 1.0f;
