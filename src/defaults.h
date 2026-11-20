@@ -54,6 +54,7 @@ constexpr float DEFAULT_LFO2_AMOUNT_PERCENT = 5.0f;
 // Effects. A mix of 0 is off. Drive at 0 is the gentle saturation the mix has always had.
 constexpr float DEFAULT_DRIVE_PERCENT = 0.0f;
 constexpr float DEFAULT_TONE_HZ = 16000.0f; // the top of the range: as good as open
+constexpr float DEFAULT_CHORUS_MIX = 0.0f;  // 0-1, how much is chorused: 0.5 is the Juno's
 constexpr float DEFAULT_REVERB_MIX = 0.0f;  // 0-1
 constexpr float DEFAULT_REVERB_ROOM = 0.5f; // 0-1: bigger rings on longer
 constexpr float DEFAULT_DELAY_TIME_MS = 300.0f;
@@ -88,8 +89,8 @@ constexpr KnobSet knobSets[] = {
     {"Oscillator", {PARAM_OSC_MIX, PARAM_OSC2_TUNE, PARAM_DETUNE, PARAM_NOISE}},
     {"Supersaw", {PARAM_SUPERSAW_SPREAD, PARAM_SUPERSAW_MIX, PARAM_OSC_MIX, PARAM_OSC2_TUNE}},
     {"LFOs", {PARAM_LFO1_RATE, PARAM_LFO1_AMOUNT, PARAM_LFO2_RATE, PARAM_LFO2_AMOUNT}},
-    {"Effects", {PARAM_REVERB, PARAM_REVERB_ROOM, PARAM_DELAY_MIX, PARAM_DELAY_TIME}},
-    {"Delay", {PARAM_DELAY_TIME, PARAM_DELAY_MIX, PARAM_DELAY_FEEDBACK, PARAM_REVERB}},
+    {"Effects", {PARAM_REVERB, PARAM_CHORUS, PARAM_DELAY_MIX, PARAM_DELAY_TIME}},
+    {"Delay", {PARAM_DELAY_TIME, PARAM_DELAY_MIX, PARAM_DELAY_FEEDBACK, PARAM_REVERB_ROOM}},
     {"Live", {PARAM_CUTOFF, PARAM_RESONANCE, PARAM_LFO1_RATE, PARAM_LFO1_AMOUNT}},
     {"Drive", {PARAM_DRIVE, PARAM_TONE, PARAM_NOISE, PARAM_CUTOFF}},
 };
@@ -181,6 +182,16 @@ constexpr float TUNING_A4_HZ = 440.0f;
 // hardest, so even the softest notes are audible. (General MIDI's curve, velocity squared, goes
 // down to -84dB, which is silent in practice.)
 constexpr float VELOCITY_RANGE_DB = 30.0f;
+
+// The chorus: the Juno-60's mode I, a triangle at CHORUS_RATE_HZ sweeping each side's delay
+// between CHORUS_MIN_MS and CHORUS_MAX_MS, the sides opposite. At Chorus 50%, the Juno's mix, the
+// dry and delayed sounds each play at CHORUS_GAIN, which keeps single notes as loud as with it off
+// and leaves a four-note chord 1dB down (tools/host-sim/tests/juno_chorus.cpp); 0.8 clips the
+// chord. Above 50% the dry sound fades out, to all delayed (a vibrato) at 100%.
+constexpr float CHORUS_RATE_HZ = 0.513f;
+constexpr float CHORUS_MIN_MS = 1.66f;
+constexpr float CHORUS_MAX_MS = 5.35f;
+constexpr float CHORUS_GAIN = 0.7f;
 
 // The delay's repeats lose treble above this on every pass, like a tape or analog delay.
 constexpr float DELAY_TONE_HZ = 4000.0f;

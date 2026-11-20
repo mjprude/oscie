@@ -3,6 +3,7 @@
 #include <Audio.h>
 #include <effect_platereverb_i16.h>
 
+#include "chorus.h"
 #include "defaults.h"
 #include "lfo_waveform.h"
 #include "params.h"
@@ -175,12 +176,13 @@ AudioEffectDelay delayLine; //xy=1700,500
 AudioEffectFade delayFade0; //xy=1850,500
 AudioEffectFade delayFade1; //xy=1850,560
 AudioMixer4 delayTaps; //xy=2020,700
-// The dry sound and the delay are mixed in pannedMix (ch0 dry, ch1 delay) and panned together;
-// the reverb stays spread across both sides. outMixLeft and outMixRight, a side each: ch0 the
-// panned dry and delay, ch1 the reverb. outMixLeft also takes the right side's two, on ch2 and ch3,
-// for mono.
+// The dry sound and the delay are mixed in pannedMix (ch0 dry, ch1 delay), panned together and
+// chorused, each side on its own; the reverb stays spread across both sides. outMixLeft and
+// outMixRight, a side each: ch0 the chorused dry and delay, ch1 the reverb. outMixLeft also takes
+// the right side's two, on ch2 and ch3, for mono.
 AudioMixer4 pannedMix; //xy=1700,450
 AudioEffectPan panner; //xy=1850,450
+AudioEffectJunoChorus chorus; //xy=1950,450
 AudioMixer4 outMixLeft; //xy=1850,400
 AudioMixer4 outMixRight; //xy=1850,470
 AudioOutputI2S i2s1; //xy=2020,380
@@ -331,11 +333,13 @@ AudioConnection patchCordReverbInLeft(reverbSend, 0, plateReverb, 0);
 AudioConnection patchCordReverbInRight(reverbSend, 0, plateReverb, 1);
 AudioConnection patchCordDry(amp1, 0, pannedMix, 0);
 AudioConnection patchCordPanner(pannedMix, 0, panner, 0);
-AudioConnection patchCordPannedLeft(panner, 0, outMixLeft, 0);
-AudioConnection patchCordPannedRight(panner, 1, outMixRight, 0);
+AudioConnection patchCordChorusLeft(panner, 0, chorus, 0);
+AudioConnection patchCordChorusRight(panner, 1, chorus, 1);
+AudioConnection patchCordPannedLeft(chorus, 0, outMixLeft, 0);
+AudioConnection patchCordPannedRight(chorus, 1, outMixRight, 0);
 AudioConnection patchCordReverbLeft(plateReverb, 0, outMixLeft, 1);
 AudioConnection patchCordReverbRight(plateReverb, 1, outMixRight, 1);
-AudioConnection patchCordMonoPanned(panner, 1, outMixLeft, 2);
+AudioConnection patchCordMonoPanned(chorus, 1, outMixLeft, 2);
 AudioConnection patchCordMonoReverb(plateReverb, 1, outMixLeft, 3);
 AudioConnection patchCordDelayIn(amp1, 0, delayFeedback, 0);
 AudioConnection patchCordDelayLimiter(delayFeedback, 0, delayLimiter, 0);
@@ -844,6 +848,8 @@ void synthBegin()
     voiceFilters[i]->octaveControl(FILTER_ENV_OCTAVES);
   }
   toneFilter.octaveControl(TONE_OCTAVES);
+  chorus.sweep(CHORUS_RATE_HZ, CHORUS_MIN_MS, CHORUS_MAX_MS);
+  chorus.dryAndWetGain(CHORUS_GAIN);
   applyWaveCombo(waveComboIndex);
 
   for (int ch = 0; ch < 4; ++ch)
@@ -1057,6 +1063,7 @@ void synthUpdate()
   // In mono, both sides average into the left and the right is silent. Pan does nothing there, so
   // it stays centered and the level matches stereo.
   panner.pan(monoOut ? 0.0f : panFromParam(soundValues[PARAM_PAN]));
+  chorus.mix(chorusMixFromParam(soundValues[PARAM_CHORUS]));
   const float leftLevel = monoOut ? 0.5f : 1.0f;
   const float crossLevel = monoOut ? 0.5f : 0.0f;
   const float rightLevel = monoOut ? 0.0f : 1.0f;

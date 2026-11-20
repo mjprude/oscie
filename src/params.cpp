@@ -146,6 +146,12 @@ float filterEnvOctavesFromParam(float value)
   return value * FILTER_ENV_OCTAVES;
 }
 
+// Bottom of the range is fully dry and bypasses the chorus.
+float chorusMixFromParam(float value)
+{
+  return (value <= 0.01f) ? 0.0f : value;
+}
+
 // Bottom of the range is fully dry and bypasses the reverb.
 float reverbMixFromParam(float value)
 {
@@ -264,6 +270,19 @@ void formatCutoff(char *buf, size_t len, float value)
 void formatResonance(char *buf, size_t len, float value)
 {
   formatValue(buf, len, resonanceFromParam(value), 2, "");
+}
+
+void formatChorus(char *buf, size_t len, float value)
+{
+  const float mix = chorusMixFromParam(value);
+  if (mix > 0.0f)
+  {
+    formatValue(buf, len, mix * 100.0f, 0, "%");
+  }
+  else
+  {
+    snprintf(buf, len, "off");
+  }
 }
 
 void formatReverb(char *buf, size_t len, float value)
@@ -472,6 +491,11 @@ float delayFeedbackPercentFromParam(float value)
 float paramFromDelayFeedbackPercent(float percent)
 {
   return percent / 100.0f / DELAY_MAX_FEEDBACK;
+}
+
+float paramFromChorusMix(float mix)
+{
+  return (mix <= 0.0f) ? 0.0f : max(mix, JUST_ABOVE_OFF);
 }
 
 float paramFromReverbMix(float mix)
@@ -685,6 +709,8 @@ const ParamDef paramDefs[NUM_PARAMS] = {
      drivePercentFromParam, paramFromDrivePercent, formatDrive},
     {"Tone", "Ton", "TONE", "OUTPUT\nTONE", "tone", SECTION_EFFECTS, paramFromToneHz(DEFAULT_TONE_HZ),
      toneHzFromParam, paramFromToneHz, formatTone},
+    {"Chorus", "Cho", "CHORUS", "CHORUS\nMIX", "chorus", SECTION_EFFECTS, paramFromChorusMix(DEFAULT_CHORUS_MIX),
+     chorusMixFromParam, paramFromChorusMix, formatChorus},
     {"Reverb Mix", "Rvb", "REVERB-MIX", "REVERB\nMIX", "reverb", SECTION_EFFECTS, paramFromReverbMix(DEFAULT_REVERB_MIX),
      reverbMixFromParam, paramFromReverbMix, formatReverb},
     {"Room Size", "Rom", "REVB-ROOM", "REVERB\nROOM", "reverb_room", SECTION_EFFECTS, paramFromReverbRoom(DEFAULT_REVERB_ROOM),
