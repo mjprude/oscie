@@ -270,7 +270,8 @@ constexpr int VOLUME_KNOB_SAMPLES = 8;
 constexpr float VOLUME_KNOB_WAKE_DELTA = 0.06f;
 constexpr float VOLUME_KNOB_MOVE_DELTA = 0.02f;
 constexpr float VOLUME_KNOB_END_ZONE = 0.05f;
-// S2 is worn: its track bottoms out at about 102 (raw, 0-4095), and its wiper is noisy. It
+// S2 is worn: at the bottom of its travel it reads anywhere from about 1680 to 2190 (raw, 0-4095;
+// measured 2026-11-19, up from 102 earlier), rising steadily above that, and its wiper is noisy. It
 // takes the median of NOISY_KNOB_SAMPLES reads, so a dropout doesn't count, and stretches the
 // travel above NOISY_KNOB_FLOOR to fill, so its bottom is still 0. Then it holds its value until
 // the reading leaves a band NOISY_KNOB_HYSTERESIS wide around it (a fraction of the travel), and
@@ -278,7 +279,7 @@ constexpr float VOLUME_KNOB_END_ZONE = 0.05f;
 // bigger moves than the other knobs to pop up its readout. The `knobs` serial command shows its
 // raw reads, before any of this.
 constexpr int NOISY_KNOB = 1; // S2
-constexpr int NOISY_KNOB_FLOOR = 120;
+constexpr int NOISY_KNOB_FLOOR = 2300;
 constexpr int NOISY_KNOB_SAMPLES = 9;
 constexpr float NOISY_KNOB_HYSTERESIS = 0.03f;
 constexpr float NOISY_KNOB_WAKE_DELTA = 0.06f;
