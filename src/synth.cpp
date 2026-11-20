@@ -402,9 +402,9 @@ struct WaveCombo
   int detune;
 };
 
-// Every unordered pair of the shapes osc 2 can play, including doubles (Sine+Sine, Sine+Saw, ...),
-// then Supersaw with each of them.
-constexpr int NUM_WAVE_COMBOS = NUM_OSC2_SHAPES * (NUM_OSC2_SHAPES + 1) / 2 + NUM_OSC2_SHAPES;
+// Every pair of the shapes osc 2 can play, either way round and including doubles (Saw+Square,
+// Square+Saw, Sine+Sine, ...), then Supersaw with each of them.
+constexpr int NUM_WAVE_COMBOS = NUM_OSC2_SHAPES * NUM_OSC2_SHAPES + NUM_OSC2_SHAPES;
 WaveCombo waveCombos[NUM_WAVE_COMBOS];
 int waveComboIndex = 0;
 
@@ -413,7 +413,7 @@ void buildWaveCombos()
   int n = 0;
   for (int a = 0; a < NUM_OSC2_SHAPES; ++a)
   {
-    for (int b = a; b < NUM_OSC2_SHAPES; ++b)
+    for (int b = 0; b < NUM_OSC2_SHAPES; ++b)
     {
       waveCombos[n++] = {a, b};
     }
