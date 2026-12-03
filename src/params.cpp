@@ -124,11 +124,14 @@ int octavesFromParam(float value)
   return static_cast<int>(lroundf((value * 2.0f - 1.0f) * OCTAVE_RANGE));
 }
 
-bool pitchInSemitones = DEFAULT_PITCH_IN_SEMITONES;
-
-float pitchOctavesFromParam(float value)
+int pitchSemitonesFromParam(float value)
 {
-  return (value * 2.0f - 1.0f) * PITCH_RANGE;
+  return static_cast<int>(lroundf((value * 2.0f - 1.0f) * PITCH_RANGE));
+}
+
+float bendOctavesFromParam(float value)
+{
+  return (value * 2.0f - 1.0f) * BEND_RANGE;
 }
 
 float cutoffHzFromParam(float value)
@@ -241,14 +244,12 @@ void formatOctave(char *buf, size_t len, float value)
 
 void formatPitch(char *buf, size_t len, float value)
 {
-  if (pitchInSemitones)
-  {
-    formatValue(buf, len, lroundf(pitchOctavesFromParam(value) * 12.0f), 0, "st", true);
-  }
-  else
-  {
-    formatValue(buf, len, pitchOctavesFromParam(value), 2, "", true);
-  }
+  formatValue(buf, len, pitchSemitonesFromParam(value), 0, "st", true);
+}
+
+void formatBend(char *buf, size_t len, float value)
+{
+  formatValue(buf, len, bendOctavesFromParam(value), 2, "", true);
 }
 
 void formatFilterEnvAmount(char *buf, size_t len, float value)
@@ -409,9 +410,20 @@ float paramFromOctaves(float octaves)
   return (octaves / OCTAVE_RANGE + 1.0f) / 2.0f;
 }
 
+// Pitch keeps the "pitch" key from when it was smooth, so it's saved in octaves.
+float pitchOctavesFromParam(float value)
+{
+  return pitchSemitonesFromParam(value) / 12.0f;
+}
+
 float paramFromPitchOctaves(float octaves)
 {
-  return (octaves / PITCH_RANGE + 1.0f) / 2.0f;
+  return (octaves * 12.0f / PITCH_RANGE + 1.0f) / 2.0f;
+}
+
+float paramFromBendOctaves(float octaves)
+{
+  return (octaves / BEND_RANGE + 1.0f) / 2.0f;
 }
 
 float paramFromOsc2Level(float level)
@@ -685,8 +697,10 @@ const ParamDef paramDefs[NUM_PARAMS] = {
 
     {"Octave", "Oct", "OCTAVE", "OSC\nOCTAVE", "octave", SECTION_OSCILLATORS, paramFromOctaves(DEFAULT_OCTAVE),
      octavesFloatFromParam, paramFromOctaves, formatOctave},
-    {"Pitch", "Pch", "OSC-PITCH", "OSC\nPITCH", "pitch", SECTION_OSCILLATORS, paramFromPitchOctaves(DEFAULT_PITCH),
+    {"Pitch", "Pch", "OSC-PITCH", "OSC\nPITCH", "pitch", SECTION_OSCILLATORS, paramFromPitchOctaves(DEFAULT_PITCH_SEMITONES / 12.0f),
      pitchOctavesFromParam, paramFromPitchOctaves, formatPitch},
+    {"Bend", "Bnd", "OSC-BEND", "OSC\nBEND", "bend", SECTION_OSCILLATORS, paramFromBendOctaves(DEFAULT_BEND_OCTAVES),
+     bendOctavesFromParam, paramFromBendOctaves, formatBend},
     {"Osc Mix", "Mix", "OSC-MIX", "OSC\nMIX", "osc_mix", SECTION_OSCILLATORS, paramFromOsc2Level(DEFAULT_OSC2_LEVEL),
      osc2LevelFromParam, paramFromOsc2Level, formatOscMix},
     {"Osc 2 Tune", "Tun", "OSC2-TUNE", "OSC 2\nTUNE", "osc2_tune", SECTION_OSCILLATORS, paramFromOsc2Semitones(DEFAULT_OSC2_SEMITONES),

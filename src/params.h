@@ -37,6 +37,7 @@ enum Param
 
   PARAM_OCTAVE,
   PARAM_PITCH,
+  PARAM_BEND,
   PARAM_OSC_MIX,
   PARAM_OSC2_TUNE,
   PARAM_DETUNE,
@@ -202,10 +203,8 @@ float decayMsFromParam(float value);
 float sustainLevelFromParam(float value); // amp and filter envelopes alike
 float releaseMsFromParam(float value);
 int octavesFromParam(float value);      // whole octaves
-float pitchOctavesFromParam(float value); // in octaves, smoothly; see pitchInSemitones
-// Whether Pitch moves in whole semitones, like a transpose, instead of bending smoothly; set from
-// Settings and saved in settings.txt (patch.h), so no patch changes it.
-extern bool pitchInSemitones;
+int pitchSemitonesFromParam(float value); // whole semitones, like a transpose
+float bendOctavesFromParam(float value);  // in octaves, smoothly
 float cutoffHzFromParam(float value);
 float resonanceFromParam(float value);
 float filterEnvOctavesFromParam(float value);

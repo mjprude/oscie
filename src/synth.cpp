@@ -744,12 +744,10 @@ int wholeOctaves(float value)
   return stickyRound((value * 2.0f - 1.0f) * OCTAVE_RANGE, current);
 }
 
-// Pitch in octaves: smooth, or in whole semitones when pitchInSemitones.
-float pitchOctaves(float value)
+int pitchSemitones(float value)
 {
-  static int semitones = 0;
-  const float octaves = pitchOctavesFromParam(value);
-  return pitchInSemitones ? stickyRound(octaves * 12.0f, semitones) / 12.0f : octaves;
+  static int current = 0;
+  return stickyRound((value * 2.0f - 1.0f) * PITCH_RANGE, current);
 }
 
 int driveType = DEFAULT_DRIVE_TYPE;
@@ -1004,7 +1002,8 @@ void synthUpdate()
   float cutoff = cutoffHzFromParam(soundValues[PARAM_CUTOFF]);
   float reverbMix = reverbMixFromParam(soundValues[PARAM_REVERB]);
   const float room = reverbRoomFromParam(soundValues[PARAM_REVERB_ROOM]);
-  currentOctaveShift = wholeOctaves(soundValues[PARAM_OCTAVE]) + pitchOctaves(soundValues[PARAM_PITCH]);
+  currentOctaveShift = wholeOctaves(soundValues[PARAM_OCTAVE]) + pitchSemitones(soundValues[PARAM_PITCH]) / 12.0f +
+                       bendOctavesFromParam(soundValues[PARAM_BEND]);
   currentOsc2Ratio = powf(2.0f, osc2Semitones(soundValues[PARAM_OSC2_TUNE]) / 12.0f) *
                      detuneRatioFromParam(soundValues[PARAM_DETUNE]);
 
