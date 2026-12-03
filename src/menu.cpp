@@ -3,6 +3,7 @@
 #include <Audio.h>
 
 #include "defaults.h"
+#include "looper.h"
 #include "params.h"
 #include "patch.h"
 #include "synth.h"
@@ -14,6 +15,7 @@ enum class MenuState
   Stats,        // at the Stats stop: CPU and memory, kept up to date
   Holding,      // button down, waiting for a knob to move, the encoder to turn, or a release
   ChangingWave, // button down and encoder turned: stepping the oscillators' shapes until release
+  KeyCommand,   // button down and a key pressed: the keys are loop commands until release
   List,         // a list screen: turn to choose, tap to act
   Message,      // a result, briefly, then back to the face
 };
@@ -60,6 +62,7 @@ int listSelected = 0;
 uint32_t listTimeoutMs = MENU_TIMEOUT_MS; // closes to the face after this long without input
 void (*listOnTap)(int value) = nullptr;
 void (*listOnLongPress)(int value) = nullptr; // optional; fires as soon as the press is long enough
+void (*listOnTurn)(int32_t steps) = nullptr;  // optional; takes the turns instead of the selection
 
 bool listButtonDown = false;
 uint32_t listPressedMs = 0;
@@ -79,6 +82,7 @@ void beginList(const char *title, void (*onTap)(int value))
   listSelected = 0;
   listTimeoutMs = MENU_TIMEOUT_MS;
   listOnLongPress = nullptr;
+  listOnTurn = nullptr;
   listHeldControl = -1;
   listIgnoreRelease = false;
 }
@@ -599,19 +603,32 @@ void openLfoPage()
 
 enum Setting
 {
-  SETTING_LFO_LED,
+  SETTING_LED,
+  SETTING_BPM,
   SETTING_MONO,
   SETTING_DRIVE_TYPE,
   SETTING_PITCH_MODE,
 };
 
+const char *const ledModeNames[NUM_LED_MODES] = {"Off", "LFO", "Beat"};
+
 // Ten characters at most each, to fit the big text.
-char lfoLedLabel[12]; // "LED On"
-char monoLabel[12];   // "Mono On"
+char ledLabel[12];       // "LED Beat"
+char bpmLabel[12];       // "BPM 120", or "BPM [120]" while it's being set
+char monoLabel[12];      // "Mono On"
 char driveTypeLabel[12]; // "Drive Soft"
 char pitchModeLabel[12]; // "Pitch Bend"
 
+// A tap on BPM starts setting it: turning changes it, and another tap finishes.
+bool settingBpm = false;
+
 void showSettings(int select);
+
+void onBpmTurn(int32_t steps)
+{
+  bpm = constrain(bpm + static_cast<int>(steps), MIN_BPM, MAX_BPM);
+  showSettings(SETTING_BPM);
+}
 
 void onSettingsTap(int setting)
 {
@@ -620,9 +637,13 @@ void onSettingsTap(int setting)
     returnToStop();
     return;
   }
-  if (setting == SETTING_LFO_LED)
+  if (setting == SETTING_LED)
   {
-    lfoLedEnabled = !lfoLedEnabled;
+    ledMode = (ledMode + 1) % NUM_LED_MODES;
+  }
+  else if (setting == SETTING_BPM)
+  {
+    settingBpm = !settingBpm;
   }
   else if (setting == SETTING_MONO)
   {
@@ -643,11 +664,14 @@ void onSettingsTap(int setting)
 void showSettings(int select)
 {
   beginList("Settings", onSettingsTap);
-  snprintf(lfoLedLabel, sizeof(lfoLedLabel), "LED %s", lfoLedEnabled ? "On" : "Off");
+  listOnTurn = settingBpm ? onBpmTurn : nullptr;
+  snprintf(ledLabel, sizeof(ledLabel), "LED %s", ledModeNames[ledMode]);
+  snprintf(bpmLabel, sizeof(bpmLabel), settingBpm ? "BPM [%d]" : "BPM %d", bpm);
   snprintf(monoLabel, sizeof(monoLabel), "Mono %s", monoOut ? "On" : "Off");
   snprintf(driveTypeLabel, sizeof(driveTypeLabel), "Drive %s", driveTypeDefs[driveType].name);
   snprintf(pitchModeLabel, sizeof(pitchModeLabel), "Pitch %s", pitchInSemitones ? "Semi" : "Bend");
-  const int items[] = {addListItem(lfoLedLabel, SETTING_LFO_LED), addListItem(monoLabel, SETTING_MONO),
+  const int items[] = {addListItem(ledLabel, SETTING_LED), addListItem(bpmLabel, SETTING_BPM),
+                       addListItem(monoLabel, SETTING_MONO),
                        addListItem(driveTypeLabel, SETTING_DRIVE_TYPE),
                        addListItem(pitchModeLabel, SETTING_PITCH_MODE)};
   listSelected = items[select];
@@ -657,7 +681,8 @@ void showSettings(int select)
 
 void openSettingsPage()
 {
-  showSettings(SETTING_LFO_LED);
+  settingBpm = false;
+  showSettings(SETTING_LED);
 }
 
 // --- Stats page ---
@@ -856,8 +881,23 @@ void updateMenu(const ControlsInput &input)
     }
     return;
 
+  case MenuState::KeyCommand:
+    // The release ends it without counting as a tap, and leaves what the last key did showing.
+    if (tapped)
+    {
+      messageMs = MENU_MESSAGE_MS;
+      messageIsSummary = false;
+      setMenuState(MenuState::Message);
+    }
+    return;
+
   case MenuState::List:
-    if (input.encoderDelta != 0)
+    if (input.encoderDelta != 0 && listOnTurn)
+    {
+      menuChangedMs = millis();
+      listOnTurn(input.encoderDelta);
+    }
+    else if (input.encoderDelta != 0)
     {
       moveListSelection(input.encoderDelta);
     }
@@ -916,6 +956,48 @@ bool menuEncoderChangesWave()
   return menuState == MenuState::ChangingWave;
 }
 
+bool menuTakesKeys()
+{
+  return menuState == MenuState::Holding || menuState == MenuState::KeyCommand;
+}
+
+static bool isWhiteKey(int note)
+{
+  const int pitchClass = note % 12;
+  return pitchClass != 1 && pitchClass != 3 && pitchClass != 6 && pitchClass != 8 && pitchClass != 10;
+}
+
+void menuKeyPressed(int note)
+{
+  int whiteKey = -1; // counting from the left, 0 the first; -1 for a black key
+  for (int n = MIDI_FIRST_NOTE; n <= note && isWhiteKey(note); ++n)
+  {
+    if (isWhiteKey(n))
+    {
+      ++whiteKey;
+    }
+  }
+
+  if (whiteKey >= 0 && whiteKey < LOOP_MAX_BARS)
+  {
+    const int bars = whiteKey + 1;
+    looperCapture(bars);
+    strlcpy(messageTitle, "Loop", sizeof(messageTitle));
+    snprintf(messageLine, sizeof(messageLine), bars == 1 ? "%d bar" : "%d bars", bars);
+  }
+  else if (whiteKey == LOOP_MAX_BARS)
+  {
+    looperStop();
+    strlcpy(messageTitle, "Loop", sizeof(messageTitle));
+    strlcpy(messageLine, "Stopped", sizeof(messageLine));
+  }
+  else if (menuState == MenuState::Holding)
+  {
+    return; // not a loop key, so the hold goes on as it was
+  }
+  setMenuState(MenuState::KeyCommand);
+}
+
 bool menuLetsControlDrive(int control)
 {
   switch (menuState)
@@ -929,8 +1011,9 @@ bool menuLetsControlDrive(int control)
   }
 }
 
-constexpr int NUM_HOLD_HELP_LINES = 3;
-const char *const holdHelpLines[NUM_HOLD_HELP_LINES] = {"Knob: assign it", "Turn: waveforms", "Let go: face"};
+constexpr int NUM_HOLD_HELP_LINES = 4;
+const char *const holdHelpLines[NUM_HOLD_HELP_LINES] = {"Knob: assign it", "Turn: waveforms",
+                                                        "White key: loop bars", "Let go: face"};
 
 // What the current stop shows: its title, Stats, or nothing over the screen.
 void stopReadout(MenuReadout &readout)
@@ -977,6 +1060,11 @@ MenuReadout menuReadout()
     break;
   case MenuState::ChangingWave:
     break; // the shapes show on the screen underneath
+  case MenuState::KeyCommand:
+    readout.active = true;
+    readout.title = messageTitle;
+    readout.line1 = messageLine;
+    break;
   case MenuState::List:
     readout.active = true;
     readout.title = listTitle;

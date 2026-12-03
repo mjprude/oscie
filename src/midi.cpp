@@ -2,7 +2,7 @@
 
 #include "defaults.h"
 
-#include "synth.h"
+#include "looper.h"
 
 constexpr int NUM_MIDI_CCS = 8;
 
@@ -19,11 +19,11 @@ uint8_t scaleToMidiCC(float normalized)
   return static_cast<uint8_t>(constrain(normalized * 127.0f + 0.5f, 0.0f, 127.0f));
 }
 
-void sendMidiNote(int note, bool noteOn)
+void sendMidiNote(int note, bool noteOn, uint8_t velocity)
 {
   if (noteOn)
   {
-    usbMIDI.sendNoteOn(note, MIDI_VELOCITY, MIDI_CHANNEL);
+    usbMIDI.sendNoteOn(note, velocity, MIDI_CHANNEL);
   }
   else
   {
@@ -56,17 +56,17 @@ void onNoteOn(uint8_t channel, uint8_t note, uint8_t velocity)
   // A note-on at velocity 0 is a note-off.
   if (velocity == 0)
   {
-    synthNoteOff(note);
+    looperNoteOff(note, SOURCE_MIDI_IN);
   }
   else
   {
-    synthNoteOn(note, velocity / 127.0f);
+    looperNoteOn(note, velocity / 127.0f, SOURCE_MIDI_IN);
   }
 }
 
 void onNoteOff(uint8_t channel, uint8_t note, uint8_t velocity)
 {
-  synthNoteOff(note);
+  looperNoteOff(note, SOURCE_MIDI_IN);
 }
 
 bool logging = false;

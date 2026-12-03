@@ -456,6 +456,20 @@ void synthStepWaveCombo(int32_t steps)
   applyWaveCombo(waveComboIndex);
 }
 
+int synthWaveCombo()
+{
+  return waveComboIndex;
+}
+
+void synthSetWaveCombo(int combo)
+{
+  if (combo != waveComboIndex)
+  {
+    waveComboIndex = wrapIndex(combo, NUM_WAVE_COMBOS);
+    applyWaveCombo(waveComboIndex);
+  }
+}
+
 // The CPU use of a group of audio objects, added up.
 template <typename T, size_t N>
 float processorUsage(T *const (&objects)[N])

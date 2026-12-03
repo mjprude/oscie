@@ -27,9 +27,9 @@ void synthBegin();
 // Applies the current params and LFOs to the audio objects. Call every loop.
 void synthUpdate();
 
-// Whether the whole mix goes out the left channel, with the right silent; set from Settings. It
-// suits any mono hookup, including a stereo cable into a balanced input, which hears left minus
-// right and would cancel anything sent to both.
+// Whether the whole mix goes out the left channel, with the right silent; set from Settings and
+// saved in settings.txt (patch.h). It suits any mono hookup, including a stereo cable into a
+// balanced input, which hears left minus right and would cancel anything sent to both.
 extern bool monoOut;
 
 // Drive's curve, a DriveType; set from Settings and saved in patches.
@@ -47,6 +47,8 @@ void synthNoteOff(int note);
 
 // The oscillator shape pairs, which the encoder steps through.
 void synthStepWaveCombo(int32_t steps);
+int synthWaveCombo(); // which pair, for the looper to record and set back
+void synthSetWaveCombo(int combo);
 WaveReadout synthWaveReadout();
 void synthWaveText(char *buf, size_t len); // "Saw+Tri"
 void synthSetWaveText(const char *text);   // anything unrecognized gets the first pair

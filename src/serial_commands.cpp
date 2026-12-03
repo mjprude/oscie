@@ -3,6 +3,7 @@
 #include <Audio.h>
 
 #include "controls.h"
+#include "looper.h"
 #include "menu.h"
 #include "midi.h"
 #include "patch.h"
@@ -85,6 +86,12 @@ void runSerialCommand(char *line)
     return;
   }
 
+  if (strcmp(line, "loop") == 0)
+  {
+    looperPrint(Serial);
+    return;
+  }
+
   if (strcmp(line, "cpu") == 0)
   {
     Serial.printf("Audio CPU %.1f%% (max %.1f%%), blocks %d (max %d)\n", AudioProcessorUsage(),
@@ -95,7 +102,7 @@ void runSerialCommand(char *line)
   char name[16];
   if (arg == nullptr || !patchNameFromArg(arg, name, sizeof(name)))
   {
-    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls, cpu, midi, params, knobs [ms]");
+    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls, cpu, midi, params, knobs [ms], loop");
     return;
   }
 
@@ -128,7 +135,7 @@ void runSerialCommand(char *line)
   }
   else
   {
-    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls, cpu, midi, params, knobs [ms]");
+    Serial.println("Commands: save N, load N, dump N (N is 1-99 or last), ls, cpu, midi, params, knobs [ms], loop");
   }
 }
 

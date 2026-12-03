@@ -14,7 +14,6 @@ struct Patch
   int lfoTargets[NUM_LFOS][NUM_LFO_TARGETS]; // LfoDest
   int lfoShapes[NUM_LFOS];                    // LfoShape
   int driveType;                             // DriveType
-  bool pitchInSemitones;
 };
 
 constexpr int NUM_PATCH_SLOTS = 99;
@@ -50,7 +49,7 @@ void patchSlotName(char *buf, size_t len, int slot);
 // How long the layout shows after a patch loads, and at startup.
 constexpr uint32_t PATCH_LAYOUT_MS = 5000;
 
-// The current sound (params, knob layout, wave pair, LFO targets and waves, drive type, pitch mode) as a
+// The current sound (params, knob layout, wave pair, LFO targets and waves, drive type) as a
 // patch, and back, with or without its knob layout. Applying one leaves every knob needing pickup,
 // since the knobs stay where they physically are.
 void capturePatch(Patch &patch);
@@ -60,3 +59,10 @@ void applyPatch(const Patch &patch, bool withLayout = true);
 // startup. Call restoreLastUsed() once after patchesBegin(), and updateLastUsed() every loop.
 void restoreLastUsed();
 void updateLastUsed();
+
+// settings.txt holds the instrument's own settings, which no patch changes: the tempo, what the
+// LED shows, mono out and the pitch mode. It's saved a few seconds after a change and loaded at
+// startup. Call restoreSettings() once after
+// patchesBegin(), and updateSettings() every loop.
+void restoreSettings();
+void updateSettings();

@@ -18,6 +18,7 @@ struct ControlsInput
 {
   float readings[NUM_CONTROLS]; // 0-1, in S1-S4, P1-P4 order
   int changedControl;           // the knob that moved the most, or SCREEN_CONTROL_NONE
+  uint8_t movedControls;        // a bit per knob (1 << control) for each that moved
   ButtonEvent button;           // debounced
   int32_t encoderDelta;         // detents turned since the last read
 };
@@ -25,8 +26,18 @@ struct ControlsInput
 // Starts the encoder and sets up the knobs' ADC.
 void controlsBegin();
 
-// Whether the encoder's LED shows the LFOs; set from Settings.
-extern bool lfoLedEnabled;
+// What the encoder's LED shows (see defaults.h); set from Settings and saved in settings.txt.
+enum LedMode
+{
+  LED_OFF,
+  LED_LFO,
+  LED_BEAT,
+  NUM_LED_MODES
+};
+extern int ledMode;
+
+// Whether the knob has moved in the last CONTROL_SETTLE_MS.
+bool controlMoving(int control);
 
 // Lights the encoder's LED in color (0xRRGGBB), 0 for off. Only a change goes to the board.
 void setEncoderLed(uint32_t color);
@@ -42,6 +53,8 @@ void applyControls(const ControlsInput &input, bool (*mayDrive)(int control));
 // After a knob gets a new param, or its param gets a new value, it has to pick it up again.
 void controlNeedsPickup(int control);
 void allControlsNeedPickup();
+// The knob takes its param from where it is, without picking it up first.
+void controlSkipPickup(int control);
 
 // Sets VOLUME_KNOB_PARAM from the volume knob, directly, with no pickup: at startup, and then
 // whenever the knob moves, so a resting knob leaves the param to the serial commands. Returns

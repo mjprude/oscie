@@ -16,7 +16,7 @@
 Adafruit_seesaw encoder(&PERIPHERAL_WIRE);
 seesaw_NeoPixel encoderLed(1, ENCODER_LED_PIN, NEO_GRB + NEO_KHZ800, &PERIPHERAL_WIRE);
 bool encoderReady = false;
-bool lfoLedEnabled = DEFAULT_LFO_LED_ON;
+int ledMode = LED_OFF;
 int32_t lastEncoderPosition = 0;
 
 static_assert(sizeof(controlPins) / sizeof(controlPins[0]) == NUM_CONTROLS, "a pin for every knob");
@@ -101,11 +101,19 @@ struct ControlChangeState
 // Order: S1-S4, P1-P4.
 ControlChangeState controlStates[NUM_CONTROLS] = {};
 
-// Returns the index (S1-S4, P1-P4) of the control that moved the most, or SCREEN_CONTROL_NONE.
-// A knob at rest has to move CONTROL_WAKE_DELTA to count, and a moving one CONTROL_MOVE_DELTA.
-// The first reading of each control just records it, so startup doesn't count as a move.
-int updateChangedControls(const float controls[NUM_CONTROLS])
+bool controlMoving(int control)
 {
+  const uint32_t lastMoveMs = controlStates[control].lastMoveMs;
+  return lastMoveMs != 0 && millis() - lastMoveMs < CONTROL_SETTLE_MS;
+}
+
+// Returns the index (S1-S4, P1-P4) of the control that moved the most, or SCREEN_CONTROL_NONE,
+// and sets a bit in moved for each that moved. A knob at rest has to move CONTROL_WAKE_DELTA to
+// count, and a moving one CONTROL_MOVE_DELTA. The first reading of each control just records it,
+// so startup doesn't count as a move.
+int updateChangedControls(const float controls[NUM_CONTROLS], uint8_t &moved)
+{
+  moved = 0;
   int changedIndex = SCREEN_CONTROL_NONE;
   float largestDelta = 0.0f;
   for (int i = 0; i < NUM_CONTROLS; ++i)
@@ -118,15 +126,15 @@ int updateChangedControls(const float controls[NUM_CONTROLS])
       continue;
     }
 
-    const bool moving = state.lastMoveMs != 0 && millis() - state.lastMoveMs < CONTROL_SETTLE_MS;
     const float delta = fabsf(controls[i] - state.lastValue);
     const bool noisy = i == NOISY_KNOB;
     const float moveDelta = noisy ? NOISY_KNOB_MOVE_DELTA : CONTROL_MOVE_DELTA;
     const float wakeDelta = noisy ? NOISY_KNOB_WAKE_DELTA : CONTROL_WAKE_DELTA;
-    if (delta > (moving ? moveDelta : wakeDelta))
+    if (delta > (controlMoving(i) ? moveDelta : wakeDelta))
     {
       state.lastValue = controls[i];
       state.lastMoveMs = millis();
+      moved |= 1 << i;
       if (changedIndex == SCREEN_CONTROL_NONE || delta > largestDelta)
       {
         changedIndex = i;
@@ -172,7 +180,7 @@ ControlsInput readControls()
   }
   input.button = pollEncoderButton();
   input.encoderDelta = pollEncoder();
-  input.changedControl = updateChangedControls(input.readings);
+  input.changedControl = updateChangedControls(input.readings, input.movedControls);
   return input;
 }
 
@@ -190,6 +198,11 @@ void allControlsNeedPickup()
   {
     controlPickedUp[i] = false;
   }
+}
+
+void controlSkipPickup(int control)
+{
+  controlPickedUp[control] = true;
 }
 
 // Where a knob at reading puts its param. Pan has a dead zone around the middle, so center is easy

@@ -1,6 +1,7 @@
 #include "screen.h"
 
 #include "defaults.h"
+#include "looper.h"
 #include "params.h"
 #include "pins.h"
 
@@ -446,6 +447,58 @@ void drawEye(int centerX, short type)
   drawWave(centerX, EYE_CENTER_Y, EYE_WIDTH, EYE_HALF_HEIGHT, EYE_CYCLES, type);
 }
 
+// The loop icon, in the face's bottom right corner while a loop plays: an arrow round a square,
+// its head chasing its tail. The head goes round once a bar, setting off up the left side from
+// the bottom left corner on the downbeat.
+constexpr int LOOP_ICON_SIDE = 10; // in pixels, corner to corner
+constexpr int LOOP_ICON_LEFT = SCREEN_WIDTH - LOOP_ICON_SIDE - 3;
+constexpr int LOOP_ICON_TOP = SCREEN_HEIGHT - LOOP_ICON_SIDE - 3;
+constexpr int LOOP_ICON_GAP = 8; // between the head and the tail, along the square
+constexpr int LOOP_ICON_HEAD = 2; // how far the arrowhead reaches ahead and to each side
+
+// The point distance along the square's edge, clockwise from the bottom left corner, and the
+// direction the arrow is heading there.
+void loopIconPoint(int distance, int &x, int &y, int &dx, int &dy)
+{
+  constexpr int perimeter = 4 * LOOP_ICON_SIDE;
+  distance = (distance % perimeter + perimeter) % perimeter;
+  const int along = distance % LOOP_ICON_SIDE;
+  switch (distance / LOOP_ICON_SIDE)
+  {
+  case 0: // up the left side
+    x = LOOP_ICON_LEFT, y = LOOP_ICON_TOP + LOOP_ICON_SIDE - along, dx = 0, dy = -1;
+    break;
+  case 1: // along the top
+    x = LOOP_ICON_LEFT + along, y = LOOP_ICON_TOP, dx = 1, dy = 0;
+    break;
+  case 2: // down the right side
+    x = LOOP_ICON_LEFT + LOOP_ICON_SIDE, y = LOOP_ICON_TOP + along, dx = 0, dy = 1;
+    break;
+  default: // back along the bottom
+    x = LOOP_ICON_LEFT + LOOP_ICON_SIDE - along, y = LOOP_ICON_TOP + LOOP_ICON_SIDE, dx = -1, dy = 0;
+    break;
+  }
+}
+
+void drawLoopIcon()
+{
+  constexpr int perimeter = 4 * LOOP_ICON_SIDE;
+  const int head = static_cast<int>(clockBarFraction() * perimeter);
+
+  // Cleared first, so the scope doesn't run through it.
+  display.fillRect(LOOP_ICON_LEFT - LOOP_ICON_HEAD - 1, LOOP_ICON_TOP - LOOP_ICON_HEAD - 1,
+                   LOOP_ICON_SIDE + 2 * LOOP_ICON_HEAD + 3, LOOP_ICON_SIDE + 2 * LOOP_ICON_HEAD + 3, SSD1306_BLACK);
+  int x, y, dx, dy;
+  for (int back = 0; back <= perimeter - LOOP_ICON_GAP; ++back)
+  {
+    loopIconPoint(head - back, x, y, dx, dy);
+    display.drawPixel(x, y, SSD1306_WHITE);
+  }
+  loopIconPoint(head, x, y, dx, dy);
+  display.fillTriangle(x + dx * LOOP_ICON_HEAD, y + dy * LOOP_ICON_HEAD, x - dy * LOOP_ICON_HEAD,
+                       y + dx * LOOP_ICON_HEAD, x + dy * LOOP_ICON_HEAD, y - dx * LOOP_ICON_HEAD, SSD1306_WHITE);
+}
+
 void renderFace(const WaveReadout &wave)
 {
   // Start on a rising zero crossing (after dipping below the trigger level) so the trace holds still.
@@ -483,6 +536,10 @@ void renderFace(const WaveReadout &wave)
       display.drawLine(x - 1, prevY, x, y, SSD1306_WHITE);
     }
     prevY = y;
+  }
+  if (looperPlaying())
+  {
+    drawLoopIcon();
   }
   display.display();
 }

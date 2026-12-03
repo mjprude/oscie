@@ -2,9 +2,11 @@
 
 #include <Arduino.h>
 
-// USB MIDI: the keys and knobs go out as notes and CCs, and notes coming in play the synth.
+// USB MIDI: the keys, the loop and the knobs go out as notes and CCs, and notes coming in play
+// the synth.
 
-void sendMidiNote(int note, bool noteOn);
+// velocity is 1-127; a note off ignores it.
+void sendMidiNote(int note, bool noteOn, uint8_t velocity);
 
 // ccNumber is 1-8. Only sends when the value has moved by more than a step or two, so knob noise
 // doesn't flood the port.

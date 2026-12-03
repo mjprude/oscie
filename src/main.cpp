@@ -3,6 +3,7 @@
 
 #include "controls.h"
 #include "defaults.h"
+#include "looper.h"
 #include "menu.h"
 #include "midi.h"
 #include "params.h"
@@ -26,12 +27,17 @@ void scanI2C()
   }
 }
 
-// Flashes the encoder's LED at each peak of each LFO in its color, while that LFO has a target
-// and the LED's on in Settings. Flashes at the same time add their colors.
-void showLfosOnEncoderLed()
+// Lights the encoder's LED as Settings says. With the LFOs, it flashes at each peak of each LFO in
+// its color, while that LFO has a target; flashes at the same time add their colors. With the
+// beat, it flashes on each beat, the downbeat in its own color.
+void showOnEncoderLed()
 {
   uint32_t color = 0;
-  for (int lfo = 0; lfo < NUM_LFOS && lfoLedEnabled; ++lfo)
+  if (ledMode == LED_BEAT && clockMsIntoBeat() < BEAT_LED_FLASH_MS)
+  {
+    color = clockBeatInBar() == 0 ? DOWNBEAT_LED_COLOR : BEAT_LED_COLOR;
+  }
+  for (int lfo = 0; lfo < NUM_LFOS && ledMode == LED_LFO; ++lfo)
   {
     bool hasTarget = false;
     for (int slot = 0; slot < NUM_LFO_TARGETS; ++slot)
@@ -49,6 +55,40 @@ void showLfosOnEncoderLed()
 
 constexpr size_t NUM_KEYS = sizeof(keyPins) / sizeof(keyPins[0]);
 bool prevKeyDown[NUM_KEYS] = {};
+bool keyTakenByMenu[NUM_KEYS] = {}; // pressed with the encoder button held, so it plays no note
+
+// A knob drives its param unless the menu is holding it back, or the loop is moving the param.
+bool controlMayDrive(int control)
+{
+  return menuLetsControlDrive(control) && !looperOwnsParam(controlParam[control]);
+}
+
+// Feeds the knobs into their params, and records what they change. A knob that moves takes its
+// param back from the loop, straight to where the knob is.
+void applyKnobs(const ControlsInput &input)
+{
+  for (int control = 0; control < NUM_CONTROLS; ++control)
+  {
+    const int param = controlParam[control];
+    if ((input.movedControls & (1 << control)) && menuLetsControlDrive(control) && looperOwnsParam(param))
+    {
+      looperDropParam(param);
+      controlSkipPickup(control);
+    }
+  }
+
+  float before[NUM_PARAMS];
+  memcpy(before, paramValues, sizeof(before));
+  applyControls(input, controlMayDrive);
+  for (int control = 0; control < NUM_CONTROLS; ++control)
+  {
+    const int param = controlParam[control];
+    if (controlMoving(control) && paramValues[param] != before[param])
+    {
+      looperRecordParam(param);
+    }
+  }
+}
 
 void setup()
 {
@@ -62,6 +102,7 @@ void setup()
   paramsBegin();
   patchesBegin();
   restoreLastUsed();
+  restoreSettings();
 
   controlsBegin();
   for (size_t i = 0; i < NUM_KEYS; i++)
@@ -77,6 +118,7 @@ void setup()
 
 void loop()
 {
+  looperUpdate();
   pollSerialCommands();
   pollMidi();
 
@@ -88,15 +130,17 @@ void loop()
   if (menuEncoderChangesWave() && input.encoderDelta != 0)
   {
     synthStepWaveCombo(input.encoderDelta);
+    looperWaveChanged();
     waveChanged = true;
   }
 
-  applyControls(input, menuLetsControlDrive);
+  applyKnobs(input);
   const bool volumeChanged = applyVolumeKnob();
   updateLastUsed();
+  updateSettings();
 
   synthUpdate();
-  showLfosOnEncoderLed();
+  showOnEncoderLed();
 
   if (volumeChanged)
   {
@@ -116,14 +160,20 @@ void loop()
 
     if (keyDown[k] && !prevKeyDown[k])
     {
-      synthNoteOn(note, 1.0f); // the keys have no velocity
-      sendMidiNote(note, true);
+      keyTakenByMenu[k] = menuTakesKeys();
+      if (keyTakenByMenu[k])
+      {
+        menuKeyPressed(note);
+      }
+      else
+      {
+        looperNoteOn(note, 1.0f, SOURCE_KEYS); // the keys have no velocity, so they play at full
+      }
     }
 
-    if (!keyDown[k] && prevKeyDown[k])
+    if (!keyDown[k] && prevKeyDown[k] && !keyTakenByMenu[k])
     {
-      synthNoteOff(note);
-      sendMidiNote(note, false);
+      looperNoteOff(note, SOURCE_KEYS);
     }
 
     prevKeyDown[k] = keyDown[k];

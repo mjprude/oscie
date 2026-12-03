@@ -9,7 +9,9 @@
 // Turning the encoder steps around the stops: the face, the layout, LFO, Sliders, Knobs, Patches,
 // Settings, the values, Stats, and back to the face. The ones with lists show their name, and a
 // tap opens them; in a list, Back returns to the name. A tap on Stats resets its peaks.
-// Holding the button and turning steps the oscillators' shapes. Holding it and moving a knob
+// Holding the button and turning steps the oscillators' shapes. Holding it and pressing a white
+// key captures a loop, the leftmost 1 bar up to LOOP_MAX_BARS, and the next white key stops it;
+// the keys play no notes while it's held. Holding it and moving a knob
 // assigns that knob: turn the encoder to choose its param and tap to confirm. Holding it and
 // letting go without either goes back to the face, and so does a long press in a list (except on
 // a saved patch, where it offers to overwrite it).
@@ -23,6 +25,11 @@ void updateMenu(const ControlsInput &input);
 
 // Whether the encoder is stepping the oscillators' shapes: the button is held and it's been turned.
 bool menuEncoderChangesWave();
+
+// Whether a key pressed now is a loop command instead of a note: the button is held. Give each
+// such key to menuKeyPressed().
+bool menuTakesKeys();
+void menuKeyPressed(int note);
 
 // While a knob is being picked or assigned, it doesn't drive its param.
 bool menuLetsControlDrive(int control);

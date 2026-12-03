@@ -1,0 +1,506 @@
+#include "looper.h"
+
+#include "defaults.h"
+#include "midi.h"
+#include "params.h"
+#include "synth.h"
+
+int bpm = DEFAULT_BPM;
+
+constexpr uint32_t BAR_TICKS = LOOP_TICKS_PER_BEAT * BEATS_PER_BAR;
+constexpr int NUM_NOTES = 128;
+
+// A lane is something a loop can move: each param, and the oscillator shapes after them.
+constexpr int WAVE_LANE = NUM_PARAMS;
+constexpr int NUM_LANES = NUM_PARAMS + 1;
+
+enum EventType : uint8_t
+{
+  EVENT_NOTE_ON,
+  EVENT_NOTE_OFF,
+  EVENT_LANE,
+};
+
+// In the history, tick is the clock's; in a loop, it's from the loop's start.
+struct LoopEvent
+{
+  uint32_t tick;
+  uint8_t type;
+  uint8_t index;  // the note, or the lane
+  uint16_t value; // a note on's velocity or a param's value, 0-1 as 0-65535; the shapes' pair
+};
+
+// --- Clock ---
+
+uint32_t clockTick = 0;
+double clockFraction = 0.0; // of a tick, carried so the tempo doesn't drift
+uint32_t clockLastMicros = 0;
+
+void advanceClock()
+{
+  const uint32_t now = micros();
+  clockFraction += (now - clockLastMicros) * (bpm * static_cast<double>(LOOP_TICKS_PER_BEAT) / 60e6);
+  clockLastMicros = now;
+  const uint32_t whole = static_cast<uint32_t>(clockFraction);
+  clockTick += whole;
+  clockFraction -= whole;
+}
+
+int clockBeatInBar()
+{
+  return (clockTick / LOOP_TICKS_PER_BEAT) % BEATS_PER_BAR;
+}
+
+uint32_t clockMsIntoBeat()
+{
+  return (clockTick % LOOP_TICKS_PER_BEAT) * 60000 / (bpm * LOOP_TICKS_PER_BEAT);
+}
+
+float clockBarFraction()
+{
+  return static_cast<float>(clockTick % BAR_TICKS) / BAR_TICKS;
+}
+
+// --- History ---
+// A ring of everything played, oldest overwritten first.
+
+DMAMEM LoopEvent history[LOOP_HISTORY_EVENTS];
+uint32_t historyCount = 0; // events ever recorded; the newest is at (historyCount - 1) % size
+// Each lane's newest event, as its historyCount after recording it; 0 for none yet.
+uint32_t laneNewest[NUM_LANES] = {};
+
+void record(uint8_t type, uint8_t index, uint16_t value)
+{
+  history[historyCount % LOOP_HISTORY_EVENTS] = {clockTick, type, index, value};
+  ++historyCount;
+}
+
+// Within LOOP_LANE_MIN_TICKS of the lane's last event, that event takes the new value instead.
+void recordLane(int lane, uint16_t value)
+{
+  const uint32_t newest = laneNewest[lane];
+  if (newest != 0 && historyCount - newest < LOOP_HISTORY_EVENTS)
+  {
+    LoopEvent &event = history[(newest - 1) % LOOP_HISTORY_EVENTS];
+    if (clockTick - event.tick < LOOP_LANE_MIN_TICKS)
+    {
+      event.value = value;
+      return;
+    }
+  }
+  record(EVENT_LANE, lane, value);
+  laneNewest[lane] = historyCount;
+}
+
+uint16_t encodeUnit(float value)
+{
+  return static_cast<uint16_t>(lroundf(constrain(value, 0.0f, 1.0f) * 65535.0f));
+}
+
+float decodeUnit(uint16_t value)
+{
+  return value / 65535.0f;
+}
+
+uint16_t laneValue(int lane)
+{
+  return lane == WAVE_LANE ? synthWaveCombo() : encodeUnit(paramValues[lane]);
+}
+
+void setLane(int lane, uint16_t value)
+{
+  if (lane == WAVE_LANE)
+  {
+    synthSetWaveCombo(value);
+  }
+  else
+  {
+    paramValues[lane] = decodeUnit(value);
+  }
+}
+
+// How many times each source has each note on. A note sounds until every source has let it go,
+// since the synth's note off, like MIDI's, can't tell one of a note's voices from another.
+uint8_t noteHeld[NUM_NOTE_SOURCES][NUM_NOTES] = {};
+
+bool sendsMidi(NoteSource source)
+{
+  return source != SOURCE_MIDI_IN;
+}
+
+void looperNoteOn(int note, float velocity, NoteSource source)
+{
+  uint8_t &held = noteHeld[source][note];
+  held = min(held + 1, 255);
+  synthNoteOn(note, velocity);
+  if (sendsMidi(source))
+  {
+    sendMidiNote(note, true, static_cast<uint8_t>(lroundf(velocity * 127.0f)));
+  }
+  record(EVENT_NOTE_ON, note, encodeUnit(velocity));
+}
+
+void looperNoteOff(int note, NoteSource source)
+{
+  uint8_t &held = noteHeld[source][note];
+  if (held == 0)
+  {
+    return; // an off without an on, from MIDI in or a key pressed for the menu
+  }
+  --held;
+  record(EVENT_NOTE_OFF, note, 0);
+  const bool sentHeld = noteHeld[SOURCE_KEYS][note] > 0 || noteHeld[SOURCE_LOOP][note] > 0;
+  if (!sentHeld && noteHeld[SOURCE_MIDI_IN][note] == 0)
+  {
+    synthNoteOff(note);
+  }
+  if (sendsMidi(source) && !sentHeld)
+  {
+    sendMidiNote(note, false, 0);
+  }
+}
+
+void looperRecordParam(int param)
+{
+  recordLane(param, laneValue(param));
+}
+
+// --- Loop ---
+
+// Room for the whole history, plus a note on at the start and a note off at the end for every
+// note, and a starting value for every lane.
+constexpr int LOOP_MAX_EVENTS = LOOP_HISTORY_EVENTS + 2 * NUM_NOTES + NUM_LANES;
+
+DMAMEM LoopEvent loopEvents[LOOP_MAX_EVENTS];
+int loopCount = 0;
+bool playing = false;
+int loopBars = 0;
+uint32_t loopLength = 0;      // in ticks
+uint32_t loopStartTick = 0;   // a clock tick where the loop starts; it repeats every loopLength
+uint32_t loopLastPos = 0;     // where in the loop the last update got to
+int playIndex = 0;            // the next event to play
+bool laneLooping[NUM_LANES] = {}; // the loop moves it, and no knob has taken it back
+
+bool looperPlaying()
+{
+  return playing;
+}
+
+bool looperOwnsParam(int param)
+{
+  return playing && laneLooping[param];
+}
+
+void looperDropParam(int param)
+{
+  laneLooping[param] = false;
+}
+
+void looperWaveChanged()
+{
+  laneLooping[WAVE_LANE] = false;
+  recordLane(WAVE_LANE, laneValue(WAVE_LANE));
+}
+
+// Plays it, and records it as if it had been played live, so a capture can take it up.
+void playEvent(const LoopEvent &event)
+{
+  switch (event.type)
+  {
+  case EVENT_NOTE_ON:
+    // A note the loop already has on plays again, but stays one note to let go of.
+    if (noteHeld[SOURCE_LOOP][event.index] > 0)
+    {
+      looperNoteOff(event.index, SOURCE_LOOP);
+    }
+    looperNoteOn(event.index, decodeUnit(event.value), SOURCE_LOOP);
+    break;
+  case EVENT_NOTE_OFF:
+    looperNoteOff(event.index, SOURCE_LOOP);
+    break;
+  case EVENT_LANE:
+    if (laneLooping[event.index])
+    {
+      setLane(event.index, event.value);
+      recordLane(event.index, event.value);
+    }
+    break;
+  }
+}
+
+void looperStop()
+{
+  for (int note = 0; note < NUM_NOTES; ++note)
+  {
+    while (noteHeld[SOURCE_LOOP][note] > 0)
+    {
+      looperNoteOff(note, SOURCE_LOOP);
+    }
+  }
+  playing = false;
+}
+
+void addLoopEvent(uint32_t pos, uint8_t type, uint8_t index, uint16_t value)
+{
+  if (loopCount < LOOP_MAX_EVENTS)
+  {
+    loopEvents[loopCount++] = {pos, type, index, value};
+  }
+}
+
+// By position, keeping the order of events at the same one. They're nearly in order already: only
+// the starting values, the early notes and the closing note offs are out of place.
+void sortLoop()
+{
+  for (int i = 1; i < loopCount; ++i)
+  {
+    const LoopEvent event = loopEvents[i];
+    int j = i;
+    while (j > 0 && loopEvents[j - 1].tick > event.tick)
+    {
+      loopEvents[j] = loopEvents[j - 1];
+      --j;
+    }
+    loopEvents[j] = event;
+  }
+}
+
+// Takes the loop from the history. Notes are taken LOOP_EARLY_TICKS early, at both ends, so one
+// played just ahead of the first downbeat is in and one just ahead of the bar under way is out;
+// lanes are taken on the bar lines. start is the clock tick of the loop's first downbeat.
+void buildLoop(int64_t start)
+{
+  const int64_t end = start + loopLength;
+  const int64_t early = LOOP_EARLY_TICKS;
+  const uint32_t oldest = historyCount > LOOP_HISTORY_EVENTS ? historyCount - LOOP_HISTORY_EVENTS : 0;
+
+  // What was going on as the loop starts: notes held, and each lane's value. And which lanes the
+  // loop moves.
+  int32_t heldVelocity[NUM_NOTES];
+  int32_t laneStart[NUM_LANES];
+  bool laneMoved[NUM_LANES] = {};
+  for (int note = 0; note < NUM_NOTES; ++note)
+  {
+    heldVelocity[note] = -1;
+  }
+  for (int lane = 0; lane < NUM_LANES; ++lane)
+  {
+    laneStart[lane] = -1;
+  }
+  for (uint32_t i = oldest; i < historyCount; ++i)
+  {
+    const LoopEvent &event = history[i % LOOP_HISTORY_EVENTS];
+    const int64_t tick = event.tick;
+    if (event.type == EVENT_LANE)
+    {
+      if (tick < start)
+      {
+        laneStart[event.index] = event.value;
+      }
+      else if (tick < end)
+      {
+        if (!laneMoved[event.index] && laneStart[event.index] < 0)
+        {
+          laneStart[event.index] = event.value; // nothing earlier, so it starts where it first went
+        }
+        laneMoved[event.index] = true;
+      }
+    }
+    else if (event.type == EVENT_NOTE_OFF && tick < start)
+    {
+      heldVelocity[event.index] = -1;
+    }
+    else if (event.type == EVENT_NOTE_ON && tick < start - early)
+    {
+      heldVelocity[event.index] = event.value; // a later one, played early, is the loop's own
+    }
+  }
+
+  loopCount = 0;
+  bool noteOpen[NUM_NOTES] = {};
+  uint32_t noteOpenedAt[NUM_NOTES] = {};
+  for (int note = 0; note < NUM_NOTES; ++note)
+  {
+    if (heldVelocity[note] >= 0)
+    {
+      addLoopEvent(0, EVENT_NOTE_ON, note, heldVelocity[note]);
+      noteOpen[note] = true;
+    }
+  }
+  for (int lane = 0; lane < NUM_LANES; ++lane)
+  {
+    laneLooping[lane] = laneMoved[lane];
+    if (laneMoved[lane])
+    {
+      addLoopEvent(0, EVENT_LANE, lane, laneStart[lane]);
+    }
+  }
+
+  for (uint32_t i = oldest; i < historyCount; ++i)
+  {
+    const LoopEvent &event = history[i % LOOP_HISTORY_EVENTS];
+    const int64_t tick = event.tick;
+    if (event.type == EVENT_LANE)
+    {
+      if (tick >= start && tick < end)
+      {
+        addLoopEvent(tick - start, EVENT_LANE, event.index, event.value);
+      }
+      continue;
+    }
+    if (tick < start - early || tick >= end - early)
+    {
+      continue;
+    }
+    // An early note wraps round to the end, just ahead of the start.
+    const uint32_t pos = (tick - start + loopLength) % loopLength;
+    if (event.type == EVENT_NOTE_ON)
+    {
+      addLoopEvent(pos, EVENT_NOTE_ON, event.index, event.value);
+      noteOpen[event.index] = true;
+      noteOpenedAt[event.index] = pos;
+    }
+    else if (noteOpen[event.index])
+    {
+      // An off without its on in the loop is left out.
+      addLoopEvent(pos, EVENT_NOTE_OFF, event.index, 0);
+      noteOpen[event.index] = false;
+    }
+  }
+
+  // Notes still held at the end let go as the loop comes round. One that went on early, just
+  // ahead of the start, is held the whole way round instead, until just before it plays again.
+  for (int note = 0; note < NUM_NOTES; ++note)
+  {
+    if (noteOpen[note])
+    {
+      const uint32_t openedAt = noteOpenedAt[note];
+      const bool wrapped = openedAt >= loopLength - LOOP_EARLY_TICKS;
+      addLoopEvent(wrapped ? openedAt - 1 : loopLength - 1, EVENT_NOTE_OFF, note, 0);
+    }
+  }
+
+  sortLoop();
+}
+
+// Starts the loop at pos, as if it had been playing all along: the notes it would have on go on,
+// and each lane goes where it would be.
+void startLoopAt(uint32_t pos)
+{
+  int32_t velocity[NUM_NOTES];
+  int32_t lane[NUM_LANES];
+  for (int note = 0; note < NUM_NOTES; ++note)
+  {
+    velocity[note] = -1;
+  }
+  for (int i = 0; i < NUM_LANES; ++i)
+  {
+    lane[i] = -1;
+  }
+
+  // Once round, for what's carried over the end, then up to pos.
+  for (int pass = 0; pass < 2; ++pass)
+  {
+    for (int i = 0; i < loopCount && (pass == 0 || loopEvents[i].tick <= pos); ++i)
+    {
+      const LoopEvent &event = loopEvents[i];
+      if (event.type == EVENT_LANE)
+      {
+        lane[event.index] = event.value;
+      }
+      else
+      {
+        velocity[event.index] = event.type == EVENT_NOTE_ON ? event.value : -1;
+      }
+    }
+  }
+
+  playIndex = 0;
+  while (playIndex < loopCount && loopEvents[playIndex].tick <= pos)
+  {
+    ++playIndex;
+  }
+  playing = true;
+  loopLastPos = pos;
+  for (int i = 0; i < NUM_LANES; ++i)
+  {
+    if (laneLooping[i] && lane[i] >= 0)
+    {
+      playEvent({pos, EVENT_LANE, static_cast<uint8_t>(i), static_cast<uint16_t>(lane[i])});
+    }
+  }
+  for (int note = 0; note < NUM_NOTES; ++note)
+  {
+    if (velocity[note] >= 0)
+    {
+      playEvent({pos, EVENT_NOTE_ON, static_cast<uint8_t>(note), static_cast<uint16_t>(velocity[note])});
+    }
+  }
+}
+
+void looperCapture(int bars)
+{
+  looperStop();
+  loopBars = constrain(bars, 1, LOOP_MAX_BARS);
+  loopLength = loopBars * BAR_TICKS;
+  const uint32_t barStart = clockTick - clockTick % BAR_TICKS;
+  const int64_t start = static_cast<int64_t>(barStart) - loopLength;
+  buildLoop(start);
+  loopStartTick = static_cast<uint32_t>(start); // wraps below 0, which the subtraction undoes
+  startLoopAt((clockTick - loopStartTick) % loopLength);
+}
+
+void playUntil(uint32_t pos)
+{
+  while (playIndex < loopCount && loopEvents[playIndex].tick <= pos)
+  {
+    playEvent(loopEvents[playIndex++]);
+  }
+}
+
+void looperUpdate()
+{
+  advanceClock();
+  if (!playing)
+  {
+    return;
+  }
+  const uint32_t pos = (clockTick - loopStartTick) % loopLength;
+  if (pos < loopLastPos)
+  {
+    playUntil(loopLength);
+    playIndex = 0;
+  }
+  playUntil(pos);
+  loopLastPos = pos;
+}
+
+void looperPrint(Print &out)
+{
+  out.printf("%d BPM, bar %lu beat %d\n", bpm, static_cast<unsigned long>(clockTick / BAR_TICKS + 1),
+             clockBeatInBar() + 1);
+  const uint32_t kept = min(historyCount, static_cast<uint32_t>(LOOP_HISTORY_EVENTS));
+  out.printf("History: %lu events of %d", static_cast<unsigned long>(kept), LOOP_HISTORY_EVENTS);
+  if (kept > 0)
+  {
+    const uint32_t oldestTick = history[(historyCount - kept) % LOOP_HISTORY_EVENTS].tick;
+    out.printf(", back %.1f bars", static_cast<float>(clockTick - oldestTick) / BAR_TICKS);
+  }
+  out.println();
+  if (!playing)
+  {
+    out.println("No loop playing");
+    return;
+  }
+  const uint32_t pos = (clockTick - loopStartTick) % loopLength;
+  out.printf("Loop: %d bars, %d events, at %lu.%lu\n", loopBars, loopCount,
+             static_cast<unsigned long>(pos / BAR_TICKS + 1),
+             static_cast<unsigned long>(pos % BAR_TICKS / LOOP_TICKS_PER_BEAT + 1));
+  for (int lane = 0; lane < NUM_LANES; ++lane)
+  {
+    if (laneLooping[lane])
+    {
+      out.printf("  moves %s\n", lane == WAVE_LANE ? "Wave" : paramDefs[lane].name);
+    }
+  }
+}

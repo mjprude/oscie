@@ -204,7 +204,7 @@ float releaseMsFromParam(float value);
 int octavesFromParam(float value);      // whole octaves
 float pitchOctavesFromParam(float value); // in octaves, smoothly; see pitchInSemitones
 // Whether Pitch moves in whole semitones, like a transpose, instead of bending smoothly; set from
-// Settings and saved in patches.
+// Settings and saved in settings.txt (patch.h), so no patch changes it.
 extern bool pitchInSemitones;
 float cutoffHzFromParam(float value);
 float resonanceFromParam(float value);

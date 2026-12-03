@@ -4,6 +4,7 @@
 
 #include "controls.h"
 #include "defaults.h"
+#include "looper.h"
 #include "synth.h"
 
 constexpr const char *PATCH_DIR = "/patches";
@@ -49,7 +50,6 @@ void patchDefaults(Patch &patch)
   memcpy(patch.lfoTargets, defaultLfoTargets, sizeof(patch.lfoTargets));
   memcpy(patch.lfoShapes, defaultLfoShapes, sizeof(patch.lfoShapes));
   patch.driveType = DEFAULT_DRIVE_TYPE;
-  patch.pitchInSemitones = DEFAULT_PITCH_IN_SEMITONES;
 }
 
 void patchSlotName(char *buf, size_t len, int slot)
@@ -169,7 +169,6 @@ bool savePatch(const char *name, const Patch &patch)
     file.printf("%s.shape=%s\n", lfoPatchKeys[lfo], lfoShapeDefs[patch.lfoShapes[lfo]].key);
   }
   file.printf("drive_type=%s\n", driveTypeDefs[patch.driveType].key);
-  file.printf("pitch_mode=%s\n", patch.pitchInSemitones ? "semitones" : "bend");
   file.close();
 
   // FAT can't rename over an existing file.
@@ -267,10 +266,6 @@ bool loadPatch(const char *name, Patch &patch)
       {
         patch.driveType = type;
       }
-    }
-    else if (strcmp(key, "pitch_mode") == 0)
-    {
-      patch.pitchInSemitones = strcmp(value, "semitones") == 0;
     }
     else if (isLfoShapeKey(key, &lfo))
     {
@@ -391,7 +386,6 @@ void capturePatch(Patch &patch)
   memcpy(patch.lfoTargets, lfoTargets, sizeof(patch.lfoTargets));
   memcpy(patch.lfoShapes, lfoShapes, sizeof(patch.lfoShapes));
   patch.driveType = driveType;
-  patch.pitchInSemitones = pitchInSemitones;
 }
 
 // The knobs stay where they are physically, so each one has to pick up its new value.
@@ -411,7 +405,6 @@ void applyPatch(const Patch &patch, bool withLayout)
   memcpy(lfoTargets, patch.lfoTargets, sizeof(lfoTargets));
   memcpy(lfoShapes, patch.lfoShapes, sizeof(lfoShapes));
   driveType = patch.driveType;
-  pitchInSemitones = patch.pitchInSemitones;
   synthSetWaveText(patch.wave);
   allControlsNeedPickup();
 }
@@ -437,8 +430,7 @@ bool patchesDiffer(const Patch &a, const Patch &b)
   }
   return memcmp(a.controlParam, b.controlParam, sizeof(a.controlParam)) != 0 || strcmp(a.wave, b.wave) != 0 ||
          memcmp(a.lfoTargets, b.lfoTargets, sizeof(a.lfoTargets)) != 0 ||
-         memcmp(a.lfoShapes, b.lfoShapes, sizeof(a.lfoShapes)) != 0 || a.driveType != b.driveType ||
-         a.pitchInSemitones != b.pitchInSemitones;
+         memcmp(a.lfoShapes, b.lfoShapes, sizeof(a.lfoShapes)) != 0 || a.driveType != b.driveType;
 }
 
 void updateLastUsed()
@@ -488,4 +480,141 @@ void restoreLastUsed()
   }
   capturePatch(lastUsedSaved);
   lastUsedPending = lastUsedSaved;
+}
+
+// --- Settings ---
+// The instrument's own settings, kept apart from the sound, so loading a patch leaves them alone.
+// Saved like last_used, once they've stopped changing for a while. A key the file doesn't have
+// leaves the setting at its default. Patches from before pitch mode moved here still have a
+// pitch_mode line, which loading a patch skips.
+
+constexpr const char *SETTINGS_PATH = "/settings.txt";
+constexpr const char *SETTINGS_TEMP_PATH = "/settings.tmp";
+
+struct Settings
+{
+  int bpm;
+  int ledMode;
+  bool monoOut;
+  bool pitchInSemitones;
+
+  bool operator!=(const Settings &other) const
+  {
+    return bpm != other.bpm || ledMode != other.ledMode || monoOut != other.monoOut ||
+           pitchInSemitones != other.pitchInSemitones;
+  }
+};
+
+const char *const ledModeKeys[NUM_LED_MODES] = {"off", "lfo", "beat"};
+
+Settings currentSettings()
+{
+  return {bpm, ledMode, monoOut, pitchInSemitones};
+}
+
+Settings settingsSaved;   // what's on the card
+Settings settingsPending; // as of the last change
+uint32_t settingsChangedMs = 0;
+
+bool saveSettings(const Settings &settings)
+{
+  SD.remove(SETTINGS_TEMP_PATH);
+  File file = SD.open(SETTINGS_TEMP_PATH, FILE_WRITE);
+  if (!file)
+  {
+    return false;
+  }
+  file.println("# synth-101 settings");
+  file.printf("bpm=%d\n", settings.bpm);
+  file.printf("led=%s\n", ledModeKeys[settings.ledMode]);
+  file.printf("mono=%s\n", settings.monoOut ? "on" : "off");
+  file.printf("pitch_mode=%s\n", settings.pitchInSemitones ? "semitones" : "bend");
+  file.close();
+  SD.remove(SETTINGS_PATH);
+  return SD.rename(SETTINGS_TEMP_PATH, SETTINGS_PATH);
+}
+
+void restoreSettings()
+{
+  File file = sdReady ? SD.open(SD.exists(SETTINGS_PATH) ? SETTINGS_PATH : SETTINGS_TEMP_PATH, FILE_READ) : File();
+  if (file)
+  {
+    char line[64];
+    while (file.available())
+    {
+      const size_t length = file.readBytesUntil('\n', line, sizeof(line) - 1);
+      line[length] = '\0';
+      char *end = strchr(line, '\r');
+      if (end)
+      {
+        *end = '\0';
+      }
+      char *equals = strchr(line, '=');
+      if (line[0] == '#' || equals == nullptr)
+      {
+        continue;
+      }
+      *equals = '\0';
+      const char *key = line;
+      const char *value = equals + 1;
+
+      if (strcmp(key, "bpm") == 0)
+      {
+        bpm = constrain(atoi(value), MIN_BPM, MAX_BPM);
+      }
+      else if (strcmp(key, "led") == 0)
+      {
+        for (int mode = 0; mode < NUM_LED_MODES; ++mode)
+        {
+          if (strcmp(value, ledModeKeys[mode]) == 0)
+          {
+            ledMode = mode;
+          }
+        }
+      }
+      else if (strcmp(key, "mono") == 0)
+      {
+        monoOut = strcmp(value, "on") == 0;
+      }
+      else if (strcmp(key, "pitch_mode") == 0)
+      {
+        pitchInSemitones = strcmp(value, "semitones") == 0;
+      }
+    }
+    file.close();
+    Serial.println("Restored settings");
+  }
+  settingsSaved = currentSettings();
+  settingsPending = settingsSaved;
+}
+
+void updateSettings()
+{
+  static uint32_t lastCheckMs = 0;
+  const uint32_t now = millis();
+  if (!sdReady || now - lastCheckMs < LAST_USED_CHECK_MS)
+  {
+    return;
+  }
+  lastCheckMs = now;
+
+  const Settings current = currentSettings();
+  if (current != settingsPending)
+  {
+    settingsPending = current;
+    settingsChangedMs = now;
+  }
+  else if (now - settingsChangedMs >= LAST_USED_SAVE_DELAY_MS && current != settingsSaved)
+  {
+    if (saveSettings(current))
+    {
+      settingsSaved = current;
+      Serial.println("Saved settings");
+    }
+    else
+    {
+      settingsChangedMs = now; // try again after another delay
+      Serial.println("Saving settings failed");
+    }
+  }
 }

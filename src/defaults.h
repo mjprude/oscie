@@ -230,9 +230,9 @@ constexpr float DRIVE_LEVEL_COMPENSATION = 0.6f;
 
 // The lowest key's MIDI note; the rest go up a semitone each. 48 is C3.
 constexpr int MIDI_FIRST_NOTE = 48;
-// What the onboard keys and knobs send over USB MIDI. Incoming notes play on any channel.
+// The channel the onboard keys, the loop and the knobs send on over USB MIDI. The keys send full
+// velocity, as they play the synth. Incoming notes play on any channel.
 constexpr int MIDI_CHANNEL = 1;
-constexpr int MIDI_VELOCITY = 100;
 
 // --- Output ---
 
@@ -240,14 +240,44 @@ constexpr int MIDI_VELOCITY = 100;
 // Settings turns it on and off.
 constexpr bool DEFAULT_MONO_OUT = false;
 
+// --- Tempo and looper ---
+
+// The clock's tempo at startup, and the range Settings can set it to. Bars are 4/4, and the clock
+// runs from startup.
+constexpr int DEFAULT_BPM = 120;
+constexpr int MIN_BPM = 40;
+constexpr int MAX_BPM = 240;
+constexpr int BEATS_PER_BAR = 4;
+// The longest loop. Holding the encoder button, the white keys from the left capture 1 to this
+// many bars, and the next white key up stops the loop.
+constexpr int LOOP_MAX_BARS = 8;
+// The clock's resolution, in ticks per beat. Loops keep time in ticks, so a tempo change speeds a
+// loop up or slows it down instead of moving its notes.
+constexpr uint32_t LOOP_TICKS_PER_BEAT = 960;
+// A note played this far ahead of a loop's first downbeat (120 ticks is a 32nd note) still counts
+// as on it, and plays this far ahead of the loop coming round; one this far ahead of the bar under
+// way counts as in that bar, so it's left out.
+constexpr uint32_t LOOP_EARLY_TICKS = 120;
+// A knob's moves go into the history at most once in this many ticks (10 is a 96th of a beat,
+// about 5ms at 120 BPM), so a long sweep doesn't fill it.
+constexpr uint32_t LOOP_LANE_MIN_TICKS = 10;
+// How many events (a note on, a note off, a knob move) the history keeps, at 8 bytes each. Enough
+// for LOOP_MAX_BARS and the bar under way, unless several knobs keep moving the whole time; then
+// the earliest moves drop out first.
+constexpr int LOOP_HISTORY_EVENTS = 12288;
+
 // --- Encoder LED ---
 
-// The encoder's LED flashes at each peak of each LFO, while that LFO has a target, in its color.
-// Settings turns it on and off. Colors are 0xRRGGBB, 0-255 each; 0x000100 is green at its dimmest
-// and 0x000001 blue. When both flash at once, their colors add.
-constexpr bool DEFAULT_LFO_LED_ON = false;
+// Settings picks what the encoder's LED shows: nothing, the LFOs or the beat.
+// With the LFOs, it flashes at each peak of each LFO, while that LFO has a target, in its color.
+// Colors are 0xRRGGBB, 0-255 each; 0x000100 is green at its dimmest and 0x000001 blue. When both
+// flash at once, their colors add.
 constexpr uint32_t lfoLedColors[NUM_LFOS] = {0x000100, 0x000001};
 constexpr uint32_t LFO_LED_FLASH_MS = 30;
+// With the beat, it flashes on every beat, brighter and red on the downbeat.
+constexpr uint32_t BEAT_LED_COLOR = 0x020202;
+constexpr uint32_t DOWNBEAT_LED_COLOR = 0x200000;
+constexpr uint32_t BEAT_LED_FLASH_MS = 60;
 
 // --- Knob feel ---
 
