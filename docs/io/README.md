@@ -37,18 +37,8 @@ Rebuild: `cd docs/io && python3 parts.py && python3 gen.py`
 
 ## Open items
 
-- **PowerBoost 1000C (#2465) is out of stock.** The PowerBoost 500 Basic has no charger, so it's not a drop-in.
-  Recommended replacement (not yet drawn on Sheet 1 or in the parts list):
-  Adafruit Micro-Lipo USB-C #4410 (bridge the 500 mA jumper) + MiniBoost 5V@1A #4654 + 2× 1N5817, diode-OR:
-
-  ```
-  J1 VBUS ──┬──► #4410 charger IN ──► LiPo (via MAX17048)
-            └─|>|─┐                          D1 1N5817
-  LiPo + ─────|>|─┴──[SW1]──► MiniBoost IN ──► 5V ──► Teensy VIN, F1 → J2
-                                                     D2 1N5817
-  ```
-  SW1 moves after the diodes so the battery still charges when off. Check the #4410's input pad name first.
-  Alternatives: PowerBoost 500 Charger #1944 (no load sharing, 500 mA), or wait for the 1000C.
+- **Power**: PowerBoost 1000C (#2465) is back in stock and stays as drawn. Fallback if it goes out of stock again:
+  Micro-Lipo #4410 + MiniBoost #4654 + 2× 1N5817, diode-OR, with SW1 after the diodes.
 - **Still to buy for option B** (as of the last cart review): a second SparkFun BOB-00716 RJ45 breakout,
   2× 1 µF ceramic (MCP1700), an enclosure (Hammond 1590BB suggested — fit not verified),
   Sullins PBC05SBAN right-angle 5-pin header, optional 8-pin DIP sockets
@@ -58,3 +48,12 @@ Rebuild: `cd docs/io && python3 parts.py && python3 gen.py`
 - Digi-Key stock couldn't be checked automatically — confirm before ordering.
 
 Published copy (private to owner): https://claude.ai/artifact/DGNaGdtCRP8enWWV7A52eB
+
+## Parked: stage case / dock ideas (not being built now)
+
+- A dock or stage case could hold DIN MIDI, 1/4" jacks, a panel headphone jack and USB-C passthrough.
+- MIDI over USB works: a class-compliant USB-MIDI device (e.g. an RP2040 board with the Sheet 4 circuit) on J2.
+  USB audio to a dock doesn't (USBHost_t36 has no audio-class host), so audio stays analog.
+- Link options considered: Cat6, mini HDMI, Mini-DIN 8, USB-C (needs full-featured cables, flip handling),
+  pogo pins (too fragile for stage), short right-angle cables, latching 2×8 box header.
+- The Audio Shield's headphone sleeve is a virtual ground (~0.9 V). Never tie it to line ground or a metal panel.
