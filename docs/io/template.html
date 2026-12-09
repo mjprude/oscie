@@ -1,0 +1,412 @@
+<title>Oscie IO Expansion</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: an engineering drawing set — title block, then numbered sheets, each a wide schematic with its notes beneath. */
+:root {
+  --paper: #f2f5f4;
+  --paper2: #e6ecea;
+  --panel: #ffffff;
+  --ink: #18262e;
+  --muted: #586a72;
+  --rule: #c3cfd0;
+  --pwr: #b5372b;
+  --aud: #0b7473;
+  --dat: #8b5b00;
+  --accent: #2c5a86;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f161a; --paper2: #1a262d; --panel: #152027; --ink: #dce6e9; --muted: #92a4ab;
+    --rule: #2d3d45; --pwr: #f08273; --aud: #4fc9c3; --dat: #e2b551; --accent: #8db8e3; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f161a; --paper2: #1a262d; --panel: #152027; --ink: #dce6e9; --muted: #92a4ab;
+  --rule: #2d3d45; --pwr: #f08273; --aud: #4fc9c3; --dat: #e2b551; --accent: #8db8e3; color-scheme: dark;
+}
+body { background: var(--paper); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 40px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.15; }
+h1 { font-size: clamp(30px, 5vw, 44px); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 24px; font-weight: 600; }
+h3 { font-size: 17px; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+code, .mono { font-family: var(--f-mono); font-size: 0.88em; }
+.eyebrow { font-family: var(--f-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+/* title block */
+.titleblock { display: grid; grid-template-columns: 1fr auto; gap: 0; border: 1.5px solid var(--ink); background: var(--panel); }
+.titleblock .main { padding: 22px 24px; display: grid; gap: 10px; min-width: 0; }
+.titleblock .meta { border-left: 1.5px solid var(--ink); display: grid; grid-template-rows: repeat(4, auto); font-family: var(--f-mono); font-size: 12px; min-width: 220px; }
+.titleblock .meta div { padding: 8px 14px; border-bottom: 1px solid var(--rule); display: grid; gap: 2px; }
+.titleblock .meta div:last-child { border-bottom: 0; }
+.titleblock .meta span { color: var(--muted); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+@media (max-width: 720px) { .titleblock { grid-template-columns: 1fr; } .titleblock .meta { border-left: 0; border-top: 1.5px solid var(--ink); min-width: 0; } }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--f-mono); font-size: 12.5px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.legend i { width: 26px; height: 3px; display: inline-block; border-radius: 2px; }
+.k-pwr { background: var(--pwr); } .k-aud { background: var(--aud); } .k-dat { background: var(--dat); } .k-gnd { background: var(--ink); }
+
+section { display: grid; gap: 16px; }
+.sechead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; border-bottom: 1.5px solid var(--ink); padding-bottom: 8px; }
+.chip { font-family: var(--f-mono); font-size: 11.5px; padding: 2px 8px; border: 1px solid var(--rule); border-radius: 999px; color: var(--muted); white-space: nowrap; }
+.chip.a { border-color: var(--accent); color: var(--accent); }
+
+/* options */
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.opt { background: var(--panel); border: 1px solid var(--rule); padding: 18px 20px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.opt .tag { font-family: var(--f-display); font-weight: 700; font-size: 15px; color: var(--accent); letter-spacing: 0.04em; }
+.opt ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* drawings */
+.sheet { background: var(--panel); border: 1px solid var(--rule); display: grid; min-width: 0; }
+.svgwrap { overflow-x: auto; padding: 18px 12px 8px; }
+.svgwrap svg { display: block; width: 100%; min-width: 760px; height: auto; max-width: none; }
+.notes { border-top: 1px solid var(--rule); padding: 14px 20px 18px; display: grid; gap: 6px; }
+.notes ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; max-width: 90ch; }
+
+svg text { font-family: var(--f-mono); }
+.w { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.w.pwr { stroke: var(--pwr); } .w.aud { stroke: var(--aud); } .w.dat { stroke: var(--dat); }
+.jn { fill: var(--ink); } .jn.pwr { fill: var(--pwr); } .jn.aud { fill: var(--aud); } .jn.dat { fill: var(--dat); }
+.comp { fill: var(--panel); stroke: var(--ink); stroke-width: 1.6; }
+.plate { stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
+.gnd { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; }
+.box, .blk { fill: var(--panel); stroke: var(--ink); stroke-width: 1.4; }
+.region { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 6 5; }
+.linkbox { fill: var(--paper); stroke: var(--rule); stroke-width: 1.2; }
+.link { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.pinpt { fill: var(--ink); }
+.contact { fill: var(--panel); stroke: var(--ink); stroke-width: 1.4; }
+.ncx { stroke: var(--pwr); stroke-width: 1.8; fill: none; }
+.t { font-size: 12px; fill: var(--ink); }
+.ref { font-size: 12px; font-weight: 600; fill: var(--ink); }
+.val { font-size: 11.5px; fill: var(--muted); }
+.pin { font-size: 11px; fill: var(--ink); }
+.btitle { font-size: 12.5px; font-weight: 600; fill: var(--ink); }
+.bsub { font-size: 11px; fill: var(--muted); }
+.net { font-size: 12px; font-weight: 600; }
+.net.pwr { fill: var(--pwr); } .net.aud { fill: var(--aud); } .net.dat { fill: var(--dat); }
+.note { font-size: 11px; fill: var(--muted); }
+.warn { font-size: 11px; font-weight: 600; fill: var(--pwr); }
+.rlabel { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; fill: var(--muted); }
+.lab { font-size: 10.5px; fill: var(--muted); }
+.bt { font-size: 13px; font-weight: 600; fill: var(--ink); }
+.bs { font-size: 11px; fill: var(--muted); }
+.pol { font-size: 13px; font-weight: 700; fill: var(--ink); }
+
+/* tables */
+.tablewrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; background: var(--paper); }
+tr:last-child td { border-bottom: 0; }
+td.n { font-family: var(--f-mono); width: 3.5em; color: var(--muted); }
+.s-pwr { color: var(--pwr); font-weight: 600; } .s-aud { color: var(--aud); font-weight: 600; } .s-dat { color: var(--dat); font-weight: 600; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.two > div { display: grid; gap: 10px; align-content: start; min-width: 0; }
+ol.steps, ul.plain { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 90ch; }
+tr.grp td { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); background: var(--paper); font-weight: 600; }
+td.ref { font-family: var(--f-mono); font-size: 12.5px; white-space: nowrap; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+tr.grp td { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); background: var(--paper); font-weight: 600; }
+td.ref { font-family: var(--f-mono); font-size: 12.5px; white-space: nowrap; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+tr.grp td { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); background: var(--paper); font-weight: 600; }
+td.ref { font-family: var(--f-mono); font-size: 12.5px; white-space: nowrap; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+tr.grp td { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); background: var(--paper); font-weight: 600; }
+td.ref { font-family: var(--f-mono); font-size: 12.5px; white-space: nowrap; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+tr.grp td { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); background: var(--paper); font-weight: 600; }
+td.ref { font-family: var(--f-mono); font-size: 12.5px; white-space: nowrap; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+tr.grp td { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); background: var(--paper); font-weight: 600; }
+td.ref { font-family: var(--f-mono); font-size: 12.5px; white-space: nowrap; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+tr.grp td { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); background: var(--paper); font-weight: 600; }
+td.ref { font-family: var(--f-mono); font-size: 12.5px; white-space: nowrap; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+tr.grp td { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); background: var(--paper); font-weight: 600; }
+td.ref { font-family: var(--f-mono); font-size: 12.5px; white-space: nowrap; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+tr.grp td { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); background: var(--paper); font-weight: 600; }
+td.ref { font-family: var(--f-mono); font-size: 12.5px; white-space: nowrap; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+.callout { border-left: 3px solid var(--pwr); background: var(--panel); padding: 12px 16px; }
+</style>
+
+<div class="wrap">
+
+<header class="titleblock">
+  <div class="main">
+    <div class="eyebrow">Hardware · draft schematic set</div>
+    <h1>Oscie IO Expansion</h1>
+    <p>Battery power, two USB-C ports, MIDI in/out, stereo line out with mono fallback, and a line/guitar input for the Teensy 4.1 synth. The circuits are the same in both build options. Only where the IO board sits, the link cable and the MIDI connector change.</p>
+    <div class="legend" aria-label="Net colors">
+      <span><i class="k-pwr"></i>power</span>
+      <span><i class="k-aud"></i>audio</span>
+      <span><i class="k-dat"></i>digital / USB</span>
+      <span><i class="k-gnd"></i>ground</span>
+    </div>
+  </div>
+  <div class="meta">
+    <div><span>Target</span>Teensy 4.1 + Audio Shield Rev D</div>
+    <div><span>Revision</span>0.1 · 2026-11-25</div>
+    <div><span>Sheets</span>4 schematics + link pinouts</div>
+    <div><span>Build</span>perfboard, later PCB</div>
+  </div>
+</header>
+
+<section>
+  <div class="sechead"><h2>Two ways to build it</h2><span class="chip">pick one; sheets 1–4 apply to both</span></div>
+  <div class="options">
+    <div class="opt">
+      <div class="tag">OPTION A · ALL IN THE SYNTH CASE</div>
+      <p>One IO perfboard inside the existing case, joined to the Teensy by a short internal ribbon.</p>
+      <ul>
+        <li>Link: 2×8 IDC ribbon, about 10–15 cm</li>
+        <li>MIDI: two 3.5 mm TRS jacks (Type A), with TRS-to-DIN adapter cables</li>
+        <li>3.3 V for MIDI comes from the Teensy through the ribbon</li>
+        <li>Fully portable on battery with everything attached</li>
+        <li>Hard part: three 1/4" jacks plus two 3.5 mm jacks need panel space the compact case may not have</li>
+      </ul>
+    </div>
+    <div class="opt">
+      <div class="tag">OPTION B · SYNTH + DESKTOP BOX</div>
+      <p>USB-C ×2, battery, charger and gauge stay in the synth. The jacks, MIDI, buffer and switch go in a desktop box on a cable.</p>
+      <ul>
+        <li>Link: a standard Ethernet cable between two RJ45 sockets. It latches, and slim Cat6 is about 3.5 mm thick</li>
+        <li>MIDI: full-size 5-pin DIN sockets</li>
+        <li>3.3 V for MIDI from a small regulator in the box</li>
+        <li>The synth stays compact and still plays on battery with USB alone</li>
+        <li>Hard part: a second enclosure, and a shared ground wire that MIDI-in current also uses (kept small; see Sheet 5)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Concern</th><th>A · all in one</th><th>B · split</th></tr></thead>
+      <tbody>
+        <tr><td>Synth case size</td><td>Grows, or gets very crowded</td><td>Unchanged apart from 2 USB-C, a power switch and one RJ45 socket</td></tr>
+        <tr><td>Link</td><td>16-way ribbon (internal)</td><td>Ethernet cable (external, latching)</td></tr>
+        <tr><td>MIDI connector</td><td>3.5 mm TRS Type A</td><td>5-pin DIN</td></tr>
+        <tr><td>Extra parts</td><td>2× IDC header, ribbon</td><td>2× RJ45 breakout, Ethernet cable, MCP1700 regulator, box</td></tr>
+        <tr><td>Noise</td><td>Boost converter sits close to the guitar buffer: keep it at the far end of the case</td><td>Buffer is away from the boost; the 10 Ω/100 µF filter handles cable-borne noise</td></tr>
+        <tr><td>Switching later</td><td colspan="2">Easy both ways: the IO board circuit is identical, so moving from A to B means a new connector and an LDO</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="sechead"><h2>System overview</h2></div>
+  <div class="sheet">{{OVERVIEW}}</div>
+</section>
+
+<section>
+  <div class="sechead"><span class="eyebrow">Sheet 1</span><h2>Power, battery and USB</h2><span class="chip a">synth case · both options</span></div>
+  <div class="sheet">
+    {{POWER}}
+    <div class="notes">
+      <ul>
+        <li><b>J1</b> replaces the exposed micro-USB. Its data and VBUS go to <b>P1</b>, a micro-B plug that stays in the Teensy's socket and is strain-relieved inside the case. VBUS also feeds the charger.</li>
+        <li><b>Cut the VUSB–VIN pads</b> on the Teensy. It then runs from VIN (the boost output) and uses USB VBUS only to detect the computer.</li>
+        <li><b>SW1</b> pulls the PowerBoost's EN low to turn the synth off. The battery still charges while it's off.</li>
+        <li><b>J2</b> takes D+/D−/GND from the Teensy's 5-pin host header. Its VBUS comes from the +5V rail through F1, so plugged-in controllers stay powered on battery and the host header's own 5V pin is left unused. R3/R4 (56k) tell USB-C devices this port is a host. If your USB-C breakout has 5.1k resistors fitted, remove them on J2 only.</li>
+        <li><b>U2</b> reads the battery directly and reports charge % over I²C on <code>Wire</code> (18/19), shared with the codec at 0x0A. It must not go on <code>Wire1</code>: the encoder already uses 0x36 there.</li>
+        <li>Runtime: about 6–8 h on #2011 at the synth's ~300 mA battery draw, less with a powered controller on J2.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sechead"><span class="eyebrow">Sheet 2</span><h2>Line outputs with mono fallback</h2><span class="chip a">IO board · both options</span></div>
+  <div class="sheet">
+    {{OUT}}
+    <div class="notes">
+      <ul>
+        <li>C10/C20 block the codec's DC bias (+ toward the shield). R30/R40 protect the outputs from shorted cables. R31/R41 keep the jack side at 0 V so plugging in doesn't pop.</li>
+        <li><b>J4 detect:</b> with nothing plugged in, J4's tip switch (TN) touches the tip, which R41 holds at 0 V, so pin 10 reads LOW and the firmware sends (L+R)/2 to J3. A plug lifts TN off the tip and R43 pulls pin 10 HIGH. R42 limits the current the R output signal can push into the pin while R is empty, and C21 filters noise. Read pin 10 as a plain <code>INPUT</code>, and mute R while it's empty.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sechead"><span class="eyebrow">Sheet 3</span><h2>Line / guitar input</h2><span class="chip a">IO board · both options</span></div>
+  <div class="sheet">
+    {{IN}}
+    <div class="notes">
+      <ul>
+        <li>R2 sets a 1 MΩ input, which a passive pickup needs. Line sources don't mind it. SW2 sets U3A's gain: open for line (gain 1), closed for guitar (gain about 3.1). C7 keeps the DC gain at 1, and returning it to VBIAS leaves no DC across it, so flipping SW2 doesn't thump.</li>
+        <li>MCP6022 comes in DIP-8 for perfboard and has rail-to-rail inputs and outputs on 5 V. On a PCB, OPA1678 is quieter.</li>
+        <li>R4/C4/C5 filter the 5 V before it reaches the op-amp, to keep boost-converter whine out of the guitar path.</li>
+        <li>The codec input gain stays fixed at <code>lineInLevel(2)</code> (2.22 Vpp full scale). Line sources up to about 2 Vpp fit, and a guitar fills it at about 0.7 Vpp. The buffer clips near 4.5 Vpp, so guitar peaks up to about 1.4 Vpp are clean.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sechead"><span class="eyebrow">Sheet 4</span><h2>MIDI in and out</h2><span class="chip a">IO board · connector differs</span></div>
+  <div class="sheet">
+    {{MIDI}}
+    <div class="notes">
+      <ul>
+        <li>Serial3 at 31,250 baud: TX on 14, RX on 15. Resistor values follow the MIDI spec's 3.3 V output (33 Ω/10 Ω).</li>
+        <li>D1 protects the optocoupler's LED from a reversed cable. DIN pin 2 is grounded on OUT only and left unconnected on IN, so the two devices' grounds stay isolated.</li>
+        <li>Option A uses 3.5 mm TRS Type A jacks (Ring = 4, Tip = 5). Option B uses 180° 5-pin DIN with the same pin numbers.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sechead"><span class="eyebrow">Sheet 5</span><h2>Link pinouts</h2></div>
+  <div class="two">
+    <div>
+      <h3>Option A · 2×8 ribbon</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Pin</th><th>Signal</th><th>Pin</th><th>Signal</th></tr></thead>
+        <tbody>
+          <tr><td class="n">1</td><td class="s-pwr">+5V (VIN)</td><td class="n">2</td><td>GND</td></tr>
+          <tr><td class="n">3</td><td class="s-pwr">+3V3</td><td class="n">4</td><td>GND</td></tr>
+          <tr><td class="n">5</td><td class="s-dat">MIDI TX · 14</td><td class="n">6</td><td class="s-dat">MIDI RX · 15</td></tr>
+          <tr><td class="n">7</td><td class="s-dat">R_DET · 10</td><td class="n">8</td><td>spare</td></tr>
+          <tr><td class="n">9</td><td>GND</td><td class="n">10</td><td>AGND</td></tr>
+          <tr><td class="n">11</td><td class="s-aud">LINE OUT L</td><td class="n">12</td><td>AGND</td></tr>
+          <tr><td class="n">13</td><td class="s-aud">LINE OUT R</td><td class="n">14</td><td>AGND</td></tr>
+          <tr><td class="n">15</td><td class="s-aud">LINE IN</td><td class="n">16</td><td>AGND</td></tr>
+        </tbody>
+      </table></div>
+      <p>In a ribbon, each wire's neighbors are the wires across from it. Every audio line sits next to its own ground return, and the digital lines are kept away from the audio.</p>
+    </div>
+    <div>
+      <h3>Option B · Ethernet (RJ45)</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Pair</th><th>Pins (T568B)</th><th>Signals</th></tr></thead>
+        <tbody>
+          <tr><td class="n">1</td><td class="n">1 / 2</td><td><span class="s-aud">LINE IN</span> / GND</td></tr>
+          <tr><td class="n">2</td><td class="n">3 / 6</td><td><span class="s-aud">LINE OUT L</span> / <span class="s-aud">LINE OUT R</span></td></tr>
+          <tr><td class="n">3</td><td class="n">4 / 5</td><td><span class="s-pwr">+5V</span> / <span class="s-dat">R_DET · 10</span></td></tr>
+          <tr><td class="n">4</td><td class="n">7 / 8</td><td><span class="s-dat">MIDI TX · 14</span> / <span class="s-dat">MIDI RX · 15</span></td></tr>
+        </tbody>
+      </table></div>
+      <p>One ground wire carries every return. The line input is twisted with it, which rejects hum. MIDI-in current is the only return current that matters: R4 (2.2k) is fitted at the synth end, which keeps it near 1.5 mA, a fraction of a millivolt on a 1–2 m cable. MIDI-out current returns on the TX wire, not on ground. The box makes its own 3.3 V for MIDI: an MCP1700-3302 from +5V, with 1 µF ceramic on its input and output. Use any straight-through cable; a network port on the other end is harmless, but label the socket.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sechead"><h2>Teensy pin map</h2><span class="chip">changes against <code>src/pins.h</code></span></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Pin</th><th>Use</th><th>Condition</th></tr></thead>
+    <tbody>
+      <tr><td class="n">14</td><td class="s-dat">MIDI TX (Serial3)</td><td>none</td></tr>
+      <tr><td class="n">15</td><td class="s-dat">MIDI RX (Serial3)</td><td>Audio shield volume thumbwheel not fitted</td></tr>
+      <tr><td class="n">10</td><td class="s-dat">R_DET, plain INPUT (R43 pulls up)</td><td>Shield's SD slot and memory pads stay empty (patches use the Teensy's built-in SD)</td></tr>
+      <tr><td class="n">11</td><td>Spare</td><td>Freed: the Guitar/Line switch now sets the buffer gain directly</td></tr>
+      <tr><td class="n">18 / 19</td><td class="s-dat">MAX17048 on <code>Wire</code></td><td>Shared with the codec; no address clash</td></tr>
+      <tr><td class="n">12, 6</td><td>Spare</td><td>12 for a charge LED or button; 6 unless a memory chip is fitted</td></tr>
+      <tr><td class="n">VIN</td><td class="s-pwr">+5V from PowerBoost</td><td>VUSB–VIN pads cut</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="sechead"><h2>Parts</h2><span class="chip">links open Digi-Key or Adafruit</span></div>
+  <div class="tablewrap"><table class="parts">
+    <thead><tr><th>Ref</th><th>Part</th><th>Qty</th><th>Buy</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr class="grp"><td colspan="5">Synth case · both options</td></tr>
+<tr><td class="ref">J1, J2</td><td>Adafruit USB-C breakout, downstream (#4090)</td><td class="n">2</td><td><a href="https://www.adafruit.com/product/4090" target="_blank" rel="noopener">Adafruit</a></td><td class="muted">Remove the two 5.1k CC resistors on the one used as J2</td></tr>
+<tr><td class="ref">P1</td><td>Short micro-B cable that carries data, cut to length</td><td class="n">1</td><td>any</td><td class="muted">Solder the cut end to J1's D+, D−, VBUS and GND</td></tr>
+<tr><td class="ref">—</td><td>USB host cable for Teensy 4.1 (SparkFun CAB-28389)</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/detail/sparkfun-electronics/CAB-28389/26523939" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Use its 5-pin plug; cut off the USB-A end and wire D+, D−, GND to J2</td></tr>
+<tr><td class="ref">U1</td><td>Adafruit PowerBoost 1000C (#2465)</td><td class="n">1</td><td><a href="https://www.adafruit.com/product/2465" target="_blank" rel="noopener">Adafruit</a></td><td class="muted"></td></tr>
+<tr><td class="ref">BT1</td><td>Adafruit LiPo 3.7 V 2000 mAh (#2011)</td><td class="n">1</td><td><a href="https://www.adafruit.com/product/2011" target="_blank" rel="noopener">Adafruit</a></td><td class="muted">60 × 36 × 7 mm, JST-PH</td></tr>
+<tr><td class="ref">U2</td><td>Adafruit MAX17048 fuel gauge (#5580)</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/detail/adafruit-industries-llc/5580/16719287" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Has two JST-PH ports, so it can sit inline between battery and U1</td></tr>
+<tr><td class="ref">SW1</td><td>C&K OS102011MA1QN1, SPDT slide, right-angle PC</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/detail/c-k/OS102011MA1QN1/1981430" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Switches the PowerBoost EN pin, so its 100 mA rating is fine</td></tr>
+<tr><td class="ref">F1</td><td>Littelfuse RXEF050 PTC, 0.5 A hold</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/detail/littelfuse-inc/RXEF050/5015994" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">R3, R4</td><td>Yageo MFR-25FBF52-56K, 56k 1%</td><td class="n">2</td><td><a href="https://www.digikey.com/en/products/result?keywords=MFR-25FBF52-56K" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr class="grp"><td colspan="5">IO board · both options</td></tr>
+<tr><td class="ref">J3, J4, J5</td><td>Neutrik NMJ4HCD2, 1/4" mono, horizontal PCB, switched</td><td class="n">3</td><td><a href="https://www.digikey.com/en/products/result?keywords=NMJ4HCD2" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Right-angle; tip and sleeve switches closed with no plug. Check the datasheet for which pin is the tip switch</td></tr>
+<tr><td class="ref">U3</td><td>Microchip MCP6022-I/P, dual op-amp, DIP-8</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=MCP6022-I%2FP" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">U4</td><td>6N138 optocoupler, DIP-8</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=6N138" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">D1</td><td>1N4148 diode</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=1N4148" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">R2 (MIDI), R4</td><td>Yageo MFR-25FBF52-10R, 10 Ω</td><td class="n">2</td><td><a href="https://www.digikey.com/en/products/result?keywords=MFR-25FBF52-10R" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">R1 (MIDI)</td><td>Yageo MFR-25FBF52-33R, 33 Ω</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=MFR-25FBF52-33R" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">R3 (in), R30, R40</td><td>Yageo MFR-25FBF52-100R, 100 Ω</td><td class="n">3</td><td><a href="https://www.digikey.com/en/products/result?keywords=MFR-25FBF52-100R" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">R3 (MIDI)</td><td>Yageo MFR-25FBF52-220R, 220 Ω</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=MFR-25FBF52-220R" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">R4 (MIDI)</td><td>Yageo MFR-25FBF52-2K2, 2.2k</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=MFR-25FBF52-2K2" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Option B: fit at the synth end</td></tr>
+<tr><td class="ref">R1 (in)</td><td>Yageo MFR-25FBF52-1K, 1k</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=MFR-25FBF52-1K" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">R42, R7</td><td>Yageo MFR-25FBF52-10K, 10k</td><td class="n">2</td><td><a href="https://www.digikey.com/en/products/result?keywords=MFR-25FBF52-10K" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">R-jack detect; buffer feedback</td></tr>
+<tr><td class="ref">R8</td><td>Yageo MFR-25FBF52-4K7, 4.7k</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=MFR-25FBF52-4K7" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Guitar gain</td></tr>
+<tr><td class="ref">SW2</td><td>E-Switch 100SP1T1B1M6QE, SPDT mini toggle, right-angle PC</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=100SP1T1B1M6QE" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Guitar/Line; not normally stocked, Digi-Key lists C&K and TE equivalents</td></tr>
+<tr><td class="ref">R43</td><td>Yageo CFR-25JB-52-2M2, 2.2M</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=CFR-25JB-52-2M2" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">R-jack detect pull-up</td></tr>
+<tr><td class="ref">R31, R41, R5, R6</td><td>Yageo MFR-25FBF52-100K, 100k</td><td class="n">4</td><td><a href="https://www.digikey.com/en/products/result?keywords=MFR-25FBF52-100K" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">R2 (in)</td><td>Yageo MFR-25FBF52-1M, 1M</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=MFR-25FBF52-1M" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">—</td><td>Perfboard (e.g. Adafruit Perma-Proto)</td><td class="n">1–2</td><td><a href="https://www.digikey.com/en/products/result?keywords=Adafruit%20Perma-Proto" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr class="grp"><td colspan="5">Capacitors · both options</td></tr>
+<tr><td class="ref">most caps</td><td>SparkFun Capacitor Kit (KIT-13698), 10 pF–1000 µF</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/detail/sparkfun-electronics/13698/17887656" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Covers 100 pF, 10 nF, 100 nF ×3, 10 µF ×4, 100 µF ×3 (one stands in for the 47 µF)</td></tr>
+<tr><td class="ref">C2</td><td>WIMA MKS2C031001A00KF00, 100 nF film</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/detail/wima/MKS2C031001A00KF00/19177490" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Guitar input coupling; not in the kit</td></tr>
+<tr class="grp"><td colspan="5">Option A only</td></tr>
+<tr><td class="ref">J6, J7</td><td>Same Sky SJ1-3523N, 3.5 mm TRS jack</td><td class="n">2</td><td><a href="https://www.digikey.com/en/products/detail/same-sky-formerly-cui-devices/SJ1-3523N/738689" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Right-angle PCB jack, mounted at the panel edge</td></tr>
+<tr><td class="ref">—</td><td>Adafruit IDC breakout helper 2×8 (#2104)</td><td class="n">2</td><td><a href="https://www.adafruit.com/product/2104" target="_blank" rel="noopener">Adafruit</a></td><td class="muted">One per board</td></tr>
+<tr><td class="ref">—</td><td>Samtec IDSD-08-D-06.00, 2×8 IDC ribbon cable, 6"</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/detail/samtec-inc/IDSD-08-D-06-00/9720692" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Made to order (about 4 weeks); other lengths are IDSD-08-D-xx.xx</td></tr>
+<tr><td class="ref">—</td><td>TRS-A to 5-pin DIN cable (e.g. Hosa TRMA-104.5)</td><td class="n">2</td><td><a href="https://www.zzounds.com/item--HOSTRMA1045" target="_blank" rel="noopener">music store</a></td><td class="muted">Must say Type A</td></tr>
+<tr class="grp"><td colspan="5">Option B only</td></tr>
+<tr><td class="ref">J6, J7</td><td>Same Sky SDS-50J, 5-pin DIN 180°, PCB right-angle</td><td class="n">2</td><td><a href="https://www.digikey.com/en/products/detail/same-sky-formerly-cui-devices/SDS-50J/97033" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">—</td><td>SparkFun RJ45 breakout (BOB-00716)</td><td class="n">2</td><td><a href="https://www.digikey.com/en/products/detail/sparkfun-electronics/00716/5318739" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">PCB only; fits 0.1" perfboard</td></tr>
+<tr><td class="ref">—</td><td>SparkFun RJ45 8-pin jack (PRT-00643)</td><td class="n">2</td><td><a href="https://www.digikey.com/en/products/detail/sparkfun-electronics/PRT-00643/14671650" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Right-angle, unshielded; made for the breakout</td></tr>
+<tr><td class="ref">—</td><td>Slim Cat6 patch cable, 3 ft (e.g. Micro Connectors E08-003B-SLIM)</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=E08-003B-SLIM" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">Any straight-through Ethernet cable works</td></tr>
+<tr><td class="ref">U5</td><td>Microchip MCP1700-3302E/TO, 3.3 V regulator</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/result?keywords=MCP1700-3302E%2FTO" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted"></td></tr>
+<tr><td class="ref">—</td><td>1 µF X7R ceramic, radial</td><td class="n">2</td><td><a href="https://www.digikey.com/en/products/result?keywords=1uF%20X7R%20radial%2050V" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">MCP1700 needs ceramic here, not the kit's 1 µF electrolytic</td></tr>
+<tr><td class="ref">—</td><td>Hammond 1590BB enclosure, 119 × 94 × 34 mm</td><td class="n">1</td><td><a href="https://www.digikey.com/en/products/detail/hammond-manufacturing/1590BB/131016" target="_blank" rel="noopener">Digi-Key</a></td><td class="muted">One option; lay out the panel before ordering</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">Links to Digi-Key searches go straight to the part when the number matches exactly. Stock and prices change; check before ordering.</p>
+</section>
+
+<section>
+  <div class="sechead"><h2>Firmware to match</h2></div>
+  <ol class="steps">
+    <li><b>DIN/TRS MIDI:</b> <code>MIDI_CREATE_INSTANCE(HardwareSerial, Serial3, dinMIDI)</code>, using the MIDI Library already in <code>platformio.ini</code>. Read it alongside <code>usbMIDI</code> through the same note handlers, and send the keys' notes and CCs to it as well.</li>
+    <li><b>Host USB MIDI:</b> <code>USBHost myusb; USBHub hub1(myusb); MIDIDevice hostMIDI(myusb);</code>, then <code>myusb.Task()</code> and a <code>hostMIDI.read()</code> loop. It sends as well as receives.</li>
+    <li><b>Line in:</b> add <code>AudioInputI2S</code> into the mix, call <code>sgtl5000.inputSelect(AUDIO_INPUT_LINEIN)</code>, and set <code>lineInLevel(2)</code> once; SW2 handles guitar vs line in hardware.</li>
+    <li><b>USB audio in:</b> <code>AudioInputUSB</code> is available under the existing <code>USB_MIDI_AUDIO_SERIAL</code> build flag; route it into the same mix.</li>
+    <li><b>Mono fallback:</b> when pin 10 reads LOW (nothing in R), set the output mixer so L carries (L+R)/2 and mute R.</li>
+    <li><b>Battery:</b> read <code>MAX17048</code> charge % and show it on the OLED.</li>
+  </ol>
+</section>
+
+<section>
+  <div class="sechead"><h2>Check before building</h2></div>
+  <div class="callout">
+    <ul class="plain">
+      <li>Your PCB breaks out pins 10, 11, 14, 15, 18 and 19. Pins 0 and 1 aren't broken out, so check these are.</li>
+      <li>The PowerBoost 1000C's 5 V input pad name and position on your board revision, since J1's VBUS wires to it instead of to its micro-USB socket.</li>
+      <li>Which NMJ4HCD2 pin is the tip switch (TN), from Neutrik's datasheet drawing.</li>
+      <li>Listen for boost hiss with a guitar plugged in. If it's there, add a ferrite bead before R4 or move U1 further from U3.</li>
+      <li>Option B: wire both RJ45 sockets to the same T568B pin numbers, and check with a meter through the cable before first power-up.</li>
+    </ul>
+  </div>
+</section>
+
+</div>
