@@ -30,10 +30,10 @@ constexpr float DEFAULT_FILTER_SUSTAIN = 0.5f; // level, 0-1
 constexpr float DEFAULT_FILTER_RELEASE_MS = 200.0f;
 
 // Oscillators
-constexpr float DEFAULT_OCTAVE = 0.0f; // whole octaves up or down
+constexpr float DEFAULT_OCTAVE = 0.0f;          // whole octaves up or down
 constexpr float DEFAULT_PITCH_SEMITONES = 0.0f; // whole semitones up or down, on top of Octave
 constexpr float DEFAULT_BEND_OCTAVES = 0.0f;    // octaves up or down, smoothly, on top of Pitch
-constexpr float DEFAULT_OSC2_LEVEL = 0.4f; // Osc Mix: 0 is all osc 1, 1 all osc 2
+constexpr float DEFAULT_OSC2_LEVEL = 0.4f;      // Osc Mix: 0 is all osc 1, 1 all osc 2
 constexpr float DEFAULT_OSC2_SEMITONES = 0.0f;
 constexpr float DEFAULT_DETUNE_CENTS = 3.0f;
 constexpr float DEFAULT_PULSE_WIDTH_PERCENT = 50.0f; // Square's duty cycle: 50 is a true square
@@ -93,6 +93,7 @@ constexpr KnobSet knobSets[] = {
     {"Effects", {PARAM_REVERB, PARAM_CHORUS, PARAM_DELAY_MIX, PARAM_DELAY_TIME}},
     {"Delay", {PARAM_DELAY_TIME, PARAM_DELAY_MIX, PARAM_DELAY_FEEDBACK, PARAM_REVERB_ROOM}},
     {"Live", {PARAM_CUTOFF, PARAM_RESONANCE, PARAM_LFO1_RATE, PARAM_LFO1_AMOUNT}},
+    {"Pitch", {PARAM_OCTAVE, PARAM_PITCH, PARAM_BEND, PARAM_DETUNE}},
     {"Drive", {PARAM_DRIVE, PARAM_TONE, PARAM_NOISE, PARAM_CUTOFF}},
 };
 
