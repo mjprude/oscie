@@ -606,6 +606,7 @@ enum Setting
   SETTING_LED,
   SETTING_BPM,
   SETTING_MONO,
+  SETTING_VELOCITY,
   SETTING_DRIVE_TYPE,
 };
 
@@ -615,6 +616,7 @@ const char *const ledModeNames[NUM_LED_MODES] = {"Off", "LFO", "Beat"};
 char ledLabel[12];       // "LED Beat"
 char bpmLabel[12];       // "BPM 120", or "BPM [120]" while it's being set
 char monoLabel[12];      // "Mono On"
+char velocityLabel[12];  // "Vel Off"
 char driveTypeLabel[12]; // "Drive Soft"
 
 // A tap on BPM starts setting it: turning changes it, and another tap finishes.
@@ -647,6 +649,10 @@ void onSettingsTap(int setting)
   {
     monoOut = !monoOut;
   }
+  else if (setting == SETTING_VELOCITY)
+  {
+    velocityOn = !velocityOn;
+  }
   else if (setting == SETTING_DRIVE_TYPE)
   {
     driveType = (driveType + 1) % NUM_DRIVE_TYPES;
@@ -662,9 +668,10 @@ void showSettings(int select)
   snprintf(ledLabel, sizeof(ledLabel), "LED %s", ledModeNames[ledMode]);
   snprintf(bpmLabel, sizeof(bpmLabel), settingBpm ? "BPM [%d]" : "BPM %d", bpm);
   snprintf(monoLabel, sizeof(monoLabel), "Mono %s", monoOut ? "On" : "Off");
+  snprintf(velocityLabel, sizeof(velocityLabel), "Vel %s", velocityOn ? "On" : "Off");
   snprintf(driveTypeLabel, sizeof(driveTypeLabel), "Drive %s", driveTypeDefs[driveType].name);
   const int items[] = {addListItem(ledLabel, SETTING_LED), addListItem(bpmLabel, SETTING_BPM),
-                       addListItem(monoLabel, SETTING_MONO),
+                       addListItem(monoLabel, SETTING_MONO), addListItem(velocityLabel, SETTING_VELOCITY),
                        addListItem(driveTypeLabel, SETTING_DRIVE_TYPE)};
   listSelected = items[select];
   addListItem("Back", LIST_BACK);

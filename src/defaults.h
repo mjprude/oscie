@@ -188,8 +188,13 @@ constexpr int KEY_TRACK_CENTER_NOTE = 60; // middle C
 constexpr float TUNING_A4_HZ = 440.0f;
 // Velocity sets the level in decibels, from -VELOCITY_RANGE_DB at the softest to full at the
 // hardest, so even the softest notes are audible. (General MIDI's curve, velocity squared, goes
-// down to -84dB, which is silent in practice.)
+// down to -84dB, which is silent in practice.) Before that, velocity (0-1) is raised to
+// VELOCITY_CURVE, which below 1 skews it louder without changing the ends: at 0.7, a middling
+// velocity of 64 plays at -11dB rather than -15dB.
 constexpr float VELOCITY_RANGE_DB = 30.0f;
+constexpr float VELOCITY_CURVE = 0.7f;
+// Settings can turn velocity off, so every note plays at full whatever it's played at.
+constexpr bool DEFAULT_VELOCITY_ON = true;
 
 // The chorus: the Juno-60's, a triangle at the Chorus rate sweeping each side's delay between
 // CHORUS_MIN_MS and CHORUS_MAX_MS, the sides opposite. Above about 1Hz the sweep narrows, so the

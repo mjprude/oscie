@@ -22,7 +22,8 @@ void printParams()
   }
   char wave[24];
   synthWaveText(wave, sizeof(wave));
-  Serial.printf("Wave %s, drive %s, mono %s\n", wave, driveTypeDefs[driveType].name, monoOut ? "on" : "off");
+  Serial.printf("Wave %s, drive %s, mono %s, velocity %s\n", wave, driveTypeDefs[driveType].name,
+                monoOut ? "on" : "off", velocityOn ? "on" : "off");
   for (int lfo = 0; lfo < NUM_LFOS; ++lfo)
   {
     Serial.printf("LFO %d targets:", lfo + 1);

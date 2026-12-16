@@ -61,7 +61,7 @@ void restoreLastUsed();
 void updateLastUsed();
 
 // settings.txt holds the instrument's own settings, which no patch changes: the tempo, what the
-// LED shows, mono out and the pitch mode. It's saved a few seconds after a change and loaded at
+// LED shows, mono out and velocity. It's saved a few seconds after a change and loaded at
 // startup. Call restoreSettings() once after
 // patchesBegin(), and updateSettings() every loop.
 void restoreSettings();

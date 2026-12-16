@@ -32,6 +32,10 @@ void synthUpdate();
 // balanced input, which hears left minus right and would cancel anything sent to both.
 extern bool monoOut;
 
+// Whether notes play at their velocity; off, every note plays at full. Set from Settings and saved
+// in settings.txt. Loops still record each note's velocity, so turning it back on brings it back.
+extern bool velocityOn;
+
 // Drive's curve, a DriveType; set from Settings and saved in patches.
 extern int driveType;
 

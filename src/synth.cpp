@@ -630,7 +630,8 @@ constexpr int MIDI_NOTE_A4 = 69;
 
 void synthNoteOn(int note, float velocity)
 {
-  const float velocityGain = powf(10.0f, -VELOCITY_RANGE_DB * (1.0f - velocity) / 20.0f);
+  const float shaped = velocityOn ? powf(velocity, VELOCITY_CURVE) : 1.0f;
+  const float velocityGain = powf(10.0f, -VELOCITY_RANGE_DB * (1.0f - shaped) / 20.0f);
   const float frequency = TUNING_A4_HZ * powf(2.0f, (note - MIDI_NOTE_A4) / 12.0f);
   const int voice = allocateVoice();
   voices[voice] = {true, note, frequency, velocityGain, ++voiceStampCounter};
@@ -901,6 +902,7 @@ void synthBegin()
 }
 
 bool monoOut = DEFAULT_MONO_OUT;
+bool velocityOn = DEFAULT_VELOCITY_ON;
 
 AudioSynthLfo *const lfos[NUM_LFOS] = {&lfo1, &lfo2};
 uint32_t lfoLastPeakMs[NUM_LFOS] = {};
