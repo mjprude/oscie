@@ -295,6 +295,10 @@ constexpr uint32_t CONTROL_SETTLE_MS = 1000;
 // A knob that needs pickup takes over its param once it gets this close to the param's value, or
 // crosses it.
 constexpr float PICKUP_WINDOW = 0.02f;
+// The last SLIDER_END_ZONE of each slider's travel (S1-S4) at either end reads all 0 or all 1, so
+// the ends are easy to reach; the travel between stretches evenly to fill the range.
+constexpr int NUM_SLIDERS = 4; // the first four controls
+constexpr float SLIDER_END_ZONE = 0.04f;
 // How far either side of the middle of its travel the Pan knob stays at center, as a fraction of
 // the travel.
 constexpr float PAN_CENTER_DETENT = 0.03f;

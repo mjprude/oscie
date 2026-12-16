@@ -140,12 +140,20 @@ int updateChangedControls(const float controls[NUM_CONTROLS], uint8_t &moved)
   return changedIndex;
 }
 
+// A slider's reading, 0-1: 0 through the bottom end zone, 1 through the top one, and the travel
+// between stretched to fill the rest.
+float sliderFromRaw(float raw)
+{
+  return constrain((raw - SLIDER_END_ZONE) / (1.0f - 2.0f * SLIDER_END_ZONE), 0.0f, 1.0f);
+}
+
 ControlsInput readControls()
 {
   ControlsInput input;
   for (int i = 0; i < NUM_CONTROLS; ++i)
   {
-    input.readings[i] = static_cast<float>(analogRead(controlPins[i])) / 4095.0f;
+    const float raw = static_cast<float>(analogRead(controlPins[i])) / 4095.0f;
+    input.readings[i] = i < NUM_SLIDERS ? sliderFromRaw(raw) : raw;
     sendMidiCCIfChanged(controlMidiCCs[i], input.readings[i]);
   }
   input.button = pollEncoderButton();
