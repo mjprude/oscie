@@ -4,8 +4,6 @@
 #include <seesaw_neopixel.h>
 #include <Wire.h>
 
-#include <algorithm>
-
 #include "defaults.h"
 #include "midi.h"
 #include "pins.h"
@@ -127,10 +125,7 @@ int updateChangedControls(const float controls[NUM_CONTROLS], uint8_t &moved)
     }
 
     const float delta = fabsf(controls[i] - state.lastValue);
-    const bool noisy = i == NOISY_KNOB;
-    const float moveDelta = noisy ? NOISY_KNOB_MOVE_DELTA : CONTROL_MOVE_DELTA;
-    const float wakeDelta = noisy ? NOISY_KNOB_WAKE_DELTA : CONTROL_WAKE_DELTA;
-    if (delta > (controlMoving(i) ? moveDelta : wakeDelta))
+    if (delta > (controlMoving(i) ? CONTROL_MOVE_DELTA : CONTROL_WAKE_DELTA))
     {
       state.lastValue = controls[i];
       state.lastMoveMs = millis();
@@ -145,37 +140,12 @@ int updateChangedControls(const float controls[NUM_CONTROLS], uint8_t &moved)
   return changedIndex;
 }
 
-// S2's reading, 0-1: the median of its samples, stretched up from its floor, and held inside its
-// hysteresis band.
-float readNoisyKnob()
-{
-  static float held = 0.0f;
-  uint16_t samples[NOISY_KNOB_SAMPLES];
-  for (int s = 0; s < NOISY_KNOB_SAMPLES; ++s)
-  {
-    samples[s] = analogRead(controlPins[NOISY_KNOB]);
-  }
-  std::sort(samples, samples + NOISY_KNOB_SAMPLES);
-  const float raw = samples[NOISY_KNOB_SAMPLES / 2];
-  const float reading = constrain((raw - NOISY_KNOB_FLOOR) / (4095.0f - NOISY_KNOB_FLOOR), 0.0f, 1.0f);
-
-  if (reading == 0.0f || reading == 1.0f)
-  {
-    held = reading;
-  }
-  else if (fabsf(reading - held) > NOISY_KNOB_HYSTERESIS)
-  {
-    held = reading - copysignf(NOISY_KNOB_HYSTERESIS, reading - held);
-  }
-  return held;
-}
-
 ControlsInput readControls()
 {
   ControlsInput input;
   for (int i = 0; i < NUM_CONTROLS; ++i)
   {
-    input.readings[i] = i == NOISY_KNOB ? readNoisyKnob() : static_cast<float>(analogRead(controlPins[i])) / 4095.0f;
+    input.readings[i] = static_cast<float>(analogRead(controlPins[i])) / 4095.0f;
     sendMidiCCIfChanged(controlMidiCCs[i], input.readings[i]);
   }
   input.button = pollEncoderButton();
