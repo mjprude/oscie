@@ -36,15 +36,93 @@ struct LoopEvent
 uint32_t clockTick = 0;
 double clockFraction = 0.0; // of a tick, carried so the tempo doesn't drift
 uint32_t clockLastMicros = 0;
+int clockMode = CLOCK_AUTO;
+
+// MIDI clock. Each pulse is PULSE_TICKS of the clock. Between pulses the clock runs at the
+// pulses' average rate, but never past where the next pulse is due, and a pulse that comes before
+// the clock reaches it pulls the clock up to it. So it stays locked to the pulses, and only ever
+// moves forward.
+constexpr uint32_t PULSE_TICKS = LOOP_TICKS_PER_BEAT / 24;
+bool synced = false;
+uint32_t pulseTick = 0;         // the clock tick of the last pulse
+uint32_t lastPulseMicros = 0;
+double pulseMicrosAverage = 0.0; // between pulses
+bool firstPulseAfterStart = false; // its gap is from the Start, not a pulse, so it's not averaged
+int pulsesSinceSync = 0;           // the first gap measured sets the average outright
+
+bool clockSynced()
+{
+  return synced;
+}
+
+double syncedBpm()
+{
+  return 60e6 / (pulseMicrosAverage * 24.0);
+}
+
+int clockBpm()
+{
+  return synced ? static_cast<int>(lround(syncedBpm())) : bpm;
+}
 
 void advanceClock()
 {
   const uint32_t now = micros();
-  clockFraction += (now - clockLastMicros) * (bpm * static_cast<double>(LOOP_TICKS_PER_BEAT) / 60e6);
+  if (synced && (clockMode != CLOCK_AUTO || now - lastPulseMicros > MIDI_CLOCK_TIMEOUT_MS * 1000))
+  {
+    synced = false;
+    bpm = constrain(static_cast<int>(lround(syncedBpm())), MIN_BPM, MAX_BPM);
+  }
+  const double beatsPerMicro = synced ? 1.0 / (pulseMicrosAverage * 24.0) : bpm / 60e6;
+  clockFraction += (now - clockLastMicros) * beatsPerMicro * LOOP_TICKS_PER_BEAT;
   clockLastMicros = now;
-  const uint32_t whole = static_cast<uint32_t>(clockFraction);
-  clockTick += whole;
+  uint32_t whole = static_cast<uint32_t>(clockFraction);
   clockFraction -= whole;
+  const uint32_t nextPulseTick = pulseTick + PULSE_TICKS;
+  if (synced && clockTick + whole > nextPulseTick)
+  {
+    whole = clockTick < nextPulseTick ? nextPulseTick - clockTick : 0; // wait for the pulse
+    clockFraction = 0.0;
+  }
+  clockTick += whole;
+}
+
+void looperMidiClock()
+{
+  if (clockMode != CLOCK_AUTO)
+  {
+    return;
+  }
+  advanceClock();
+  const uint32_t now = micros();
+  if (!synced)
+  {
+    // Picks up from where the clock is, with the average starting at this pulse's spacing if it's
+    // close behind the last, or the clock's own tempo.
+    const uint32_t gap = now - lastPulseMicros;
+    const bool recent = gap < MIDI_CLOCK_TIMEOUT_MS * 1000;
+    pulseMicrosAverage = recent ? gap : 60e6 / (bpm * 24.0);
+    pulsesSinceSync = recent ? 1 : 0;
+    synced = true;
+    pulseTick = clockTick;
+  }
+  else
+  {
+    const double gap = now - lastPulseMicros;
+    if (!firstPulseAfterStart)
+    {
+      pulseMicrosAverage = pulsesSinceSync == 0 ? gap : pulseMicrosAverage + (gap - pulseMicrosAverage) / MIDI_CLOCK_AVERAGE_PULSES;
+      ++pulsesSinceSync;
+    }
+    firstPulseAfterStart = false;
+    pulseTick += PULSE_TICKS;
+    if (clockTick < pulseTick)
+    {
+      clockTick = pulseTick; // running behind: catch up
+      clockFraction = 0.0;
+    }
+  }
+  lastPulseMicros = now;
 }
 
 int clockBeatInBar()
@@ -54,7 +132,7 @@ int clockBeatInBar()
 
 uint32_t clockMsIntoBeat()
 {
-  return (clockTick % LOOP_TICKS_PER_BEAT) * 60000 / (bpm * LOOP_TICKS_PER_BEAT);
+  return (clockTick % LOOP_TICKS_PER_BEAT) * 60000 / (clockBpm() * LOOP_TICKS_PER_BEAT);
 }
 
 float clockBarFraction()
@@ -175,6 +253,7 @@ constexpr int LOOP_MAX_EVENTS = LOOP_HISTORY_EVENTS + 2 * NUM_NOTES + NUM_LANES;
 DMAMEM LoopEvent loopEvents[LOOP_MAX_EVENTS];
 int loopCount = 0;
 bool playing = false;
+bool hasLoop = false; // captured and not cleared, playing or paused
 int loopBars = 0;
 uint32_t loopLength = 0;      // in ticks
 uint32_t loopStartTick = 0;   // a clock tick where the loop starts; it repeats every loopLength
@@ -229,7 +308,7 @@ void playEvent(const LoopEvent &event)
   }
 }
 
-void looperStop()
+void looperPause()
 {
   for (int note = 0; note < NUM_NOTES; ++note)
   {
@@ -239,6 +318,12 @@ void looperStop()
     }
   }
   playing = false;
+}
+
+void looperStop()
+{
+  looperPause();
+  hasLoop = false;
 }
 
 void addLoopEvent(uint32_t pos, uint8_t type, uint8_t index, uint16_t value)
@@ -447,6 +532,7 @@ void looperCapture(int bars)
   const uint32_t barStart = clockTick - clockTick % BAR_TICKS;
   const int64_t start = static_cast<int64_t>(barStart) - loopLength;
   buildLoop(start);
+  hasLoop = true;
   loopStartTick = static_cast<uint32_t>(start); // wraps below 0, which the subtraction undoes
   startLoopAt((clockTick - loopStartTick) % loopLength);
 }
@@ -463,13 +549,58 @@ void looperRestart()
       history[i % LOOP_HISTORY_EVENTS].tick += jump;
     }
     clockTick += jump;
+    pulseTick += jump; // under MIDI clock, the next pulse is due as far past the bar line
   }
   clockFraction = 0.0;
-  if (playing)
+  if (hasLoop)
   {
-    looperStop();
+    looperPause();
     loopStartTick = clockTick;
     startLoopAt(0);
+  }
+}
+
+void looperResume()
+{
+  if (hasLoop && !playing)
+  {
+    startLoopAt((clockTick - loopStartTick) % loopLength);
+  }
+}
+
+void looperMidiStart()
+{
+  if (clockMode != CLOCK_AUTO)
+  {
+    return;
+  }
+  looperRestart();
+  // The first pulse after Start is the downbeat: hold the clock there until it comes.
+  if (!synced)
+  {
+    // No pulses yet to go on: the clock's own tempo, until the second pulse's gap replaces it.
+    pulseMicrosAverage = 60e6 / (bpm * 24.0);
+    pulsesSinceSync = 0;
+  }
+  synced = true;
+  pulseTick = clockTick - PULSE_TICKS;
+  lastPulseMicros = micros();
+  firstPulseAfterStart = true;
+}
+
+void looperMidiStop()
+{
+  if (clockMode == CLOCK_AUTO)
+  {
+    looperPause();
+  }
+}
+
+void looperMidiContinue()
+{
+  if (clockMode == CLOCK_AUTO)
+  {
+    looperResume();
   }
 }
 
@@ -511,7 +642,7 @@ void looperUpdate()
 
 void looperPrint(Print &out)
 {
-  out.printf("%d BPM, bar %lu beat %d\n", bpm, static_cast<unsigned long>(clockTick / BAR_TICKS + 1),
+  out.printf("%d BPM%s, bar %lu beat %d\n", clockBpm(), synced ? " (MIDI clock)" : "", static_cast<unsigned long>(clockTick / BAR_TICKS + 1),
              clockBeatInBar() + 1);
   const uint32_t kept = min(historyCount, static_cast<uint32_t>(LOOP_HISTORY_EVENTS));
   out.printf("History: %lu events of %d", static_cast<unsigned long>(kept), LOOP_HISTORY_EVENTS);

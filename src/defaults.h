@@ -254,6 +254,13 @@ constexpr int DEFAULT_BPM = 120;
 constexpr int MIN_BPM = 40;
 constexpr int MAX_BPM = 240;
 constexpr int BEATS_PER_BAR = 4;
+// With Settings' Clock on Auto (the default), the clock follows MIDI clock coming in over USB, 24
+// pulses a beat, and MIDI Start, Stop and Continue: Start makes now bar 1 and plays the loop from
+// its top, Stop pauses the loop without clearing it, and Continue picks it up again in step. Once
+// no pulse has come for MIDI_CLOCK_TIMEOUT_MS, the clock carries on alone at the last tempo. On
+// Int, it ignores them all. The tempo it shows is the average over MIDI_CLOCK_AVERAGE_PULSES.
+constexpr uint32_t MIDI_CLOCK_TIMEOUT_MS = 500;
+constexpr int MIDI_CLOCK_AVERAGE_PULSES = 24;
 // Holding the encoder button, the keys are loop commands. The white keys from the left capture
 // each of loopBarChoices bars, then come tempo down, tempo up and stop. The top black key,
 // LOOP_RESTART_NOTE, makes now the downbeat of bar 1, and starts the loop over from its top.

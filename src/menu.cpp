@@ -610,6 +610,7 @@ enum Setting
   SETTING_MONO,
   SETTING_VELOCITY,
   SETTING_CLICK,
+  SETTING_CLOCK,
   SETTING_DRIVE_TYPE,
 };
 
@@ -621,6 +622,7 @@ char bpmLabel[12];       // "BPM 120", or "BPM [120]" while it's being set
 char monoLabel[12];      // "Mono On"
 char velocityLabel[12];  // "Vel Off"
 char clickLabel[12];     // "Click On"
+char clockLabel[12];     // "Clock Auto"
 char driveTypeLabel[12]; // "Drive Soft"
 
 // A tap on BPM starts setting it: turning changes it, and another tap finishes.
@@ -647,7 +649,7 @@ void onSettingsTap(int setting)
   }
   else if (setting == SETTING_BPM)
   {
-    settingBpm = !settingBpm;
+    settingBpm = !settingBpm && !clockSynced(); // MIDI clock sets it
   }
   else if (setting == SETTING_MONO)
   {
@@ -660,6 +662,10 @@ void onSettingsTap(int setting)
   else if (setting == SETTING_CLICK)
   {
     clickOn = !clickOn;
+  }
+  else if (setting == SETTING_CLOCK)
+  {
+    clockMode = (clockMode + 1) % NUM_CLOCK_MODES;
   }
   else if (setting == SETTING_DRIVE_TYPE)
   {
@@ -674,14 +680,23 @@ void showSettings(int select)
   beginList("Settings", onSettingsTap);
   listOnTurn = settingBpm ? onBpmTurn : nullptr;
   snprintf(ledLabel, sizeof(ledLabel), "LED %s", ledModeNames[ledMode]);
-  snprintf(bpmLabel, sizeof(bpmLabel), settingBpm ? "BPM [%d]" : "BPM %d", bpm);
+  if (clockSynced())
+  {
+    settingBpm = false;
+    snprintf(bpmLabel, sizeof(bpmLabel), "BPM Ext");
+  }
+  else
+  {
+    snprintf(bpmLabel, sizeof(bpmLabel), settingBpm ? "BPM [%d]" : "BPM %d", bpm);
+  }
   snprintf(monoLabel, sizeof(monoLabel), "Mono %s", monoOut ? "On" : "Off");
   snprintf(velocityLabel, sizeof(velocityLabel), "Vel %s", velocityOn ? "On" : "Off");
   snprintf(clickLabel, sizeof(clickLabel), "Click %s", clickOn ? "On" : "Off");
+  snprintf(clockLabel, sizeof(clockLabel), "Clock %s", clockMode == CLOCK_INT ? "Int" : "Auto");
   snprintf(driveTypeLabel, sizeof(driveTypeLabel), "Drive %s", driveTypeDefs[driveType].name);
   const int items[] = {addListItem(ledLabel, SETTING_LED), addListItem(bpmLabel, SETTING_BPM),
                        addListItem(monoLabel, SETTING_MONO), addListItem(velocityLabel, SETTING_VELOCITY),
-                       addListItem(clickLabel, SETTING_CLICK),
+                       addListItem(clickLabel, SETTING_CLICK), addListItem(clockLabel, SETTING_CLOCK),
                        addListItem(driveTypeLabel, SETTING_DRIVE_TYPE)};
   listSelected = items[select];
   addListItem("Back", LIST_BACK);
@@ -1005,8 +1020,8 @@ float tempoRampCarry = 0.0f;
 // Puts the tempo in the message, and keeps a message showing it up while it changes.
 void showTempo()
 {
-  strlcpy(messageTitle, "Tempo", sizeof(messageTitle));
-  snprintf(messageLine, sizeof(messageLine), "%d BPM", bpm);
+  strlcpy(messageTitle, clockSynced() ? "Ext tempo" : "Tempo", sizeof(messageTitle));
+  snprintf(messageLine, sizeof(messageLine), "%d BPM", clockBpm());
   messageLineBig = true;
   if (menuState == MenuState::Message)
   {
@@ -1019,7 +1034,7 @@ void menuKeyHeld(int note)
 {
   const int whiteKey = whiteKeyIndex(note);
   const int direction = whiteKey == TEMPO_DOWN_KEY ? -1 : whiteKey == TEMPO_UP_KEY ? 1 : 0;
-  if (direction == 0 || direction != tempoDirection)
+  if (direction == 0 || direction != tempoDirection || clockSynced())
   {
     return;
   }
@@ -1058,7 +1073,10 @@ void menuKeyPressed(int note)
     tempoDirection = whiteKey == TEMPO_UP_KEY ? 1 : -1;
     tempoPressedMs = tempoLastMs = millis();
     tempoRampCarry = 0.0f;
-    bpm = constrain(bpm + tempoDirection, MIN_BPM, MAX_BPM);
+    if (!clockSynced()) // MIDI clock sets it: the press only shows it
+    {
+      bpm = constrain(bpm + tempoDirection, MIN_BPM, MAX_BPM);
+    }
     showTempo();
   }
   else if (whiteKey == LOOP_STOP_KEY)

@@ -12,11 +12,12 @@ void sendMidiNote(int note, bool noteOn, uint8_t velocity);
 // doesn't flood the port.
 void sendMidiCCIfChanged(uint8_t ccNumber, float normalized);
 
-// Incoming notes on any channel play the synth, at their velocity. Call midiBegin() once and
-// pollMidi() every loop.
+// Incoming notes on any channel play the synth, at their velocity, and MIDI clock and transport
+// go to the looper. Call midiBegin() once and pollMidi() every loop.
 void midiBegin();
 void pollMidi();
 
-// Prints every message received over USB MIDI to serial, for checking what's arriving.
+// Prints every message received over USB MIDI to serial, for checking what's arriving, except
+// clock pulses.
 void setMidiLogging(bool on);
 bool midiLogging();

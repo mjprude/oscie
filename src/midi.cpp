@@ -86,6 +86,10 @@ void midiBegin()
   usbMIDI.begin();
   usbMIDI.setHandleNoteOn(onNoteOn);
   usbMIDI.setHandleNoteOff(onNoteOff);
+  usbMIDI.setHandleClock(looperMidiClock);
+  usbMIDI.setHandleStart(looperMidiStart);
+  usbMIDI.setHandleStop(looperMidiStop);
+  usbMIDI.setHandleContinue(looperMidiContinue);
 }
 
 void pollMidi()
@@ -93,7 +97,7 @@ void pollMidi()
   while (usbMIDI.read())
   {
     // read() has already called the handlers above.
-    if (logging)
+    if (logging && usbMIDI.getType() != usbMIDI.Clock) // 24 a beat would bury the rest
     {
       Serial.printf("MIDI in: type 0x%02X ch %d data %d %d\n", usbMIDI.getType(), usbMIDI.getChannel(),
                     usbMIDI.getData1(), usbMIDI.getData2());

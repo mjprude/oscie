@@ -12,6 +12,27 @@
 // MIN_BPM to MAX_BPM; set from Settings or the tempo keys and saved in settings.txt.
 extern int bpm;
 
+// Whether the clock follows MIDI clock: CLOCK_AUTO whenever it's coming in, CLOCK_INT never. Set
+// from Settings and saved in settings.txt.
+enum ClockMode
+{
+  CLOCK_AUTO,
+  CLOCK_INT,
+  NUM_CLOCK_MODES
+};
+extern int clockMode;
+
+// MIDI clock and transport coming in; see defaults.h.
+void looperMidiClock();
+void looperMidiStart();
+void looperMidiStop();
+void looperMidiContinue();
+
+// Whether MIDI clock is setting the tempo now, and the tempo the clock is running at, whichever
+// sets it.
+bool clockSynced();
+int clockBpm();
+
 // Whether the click plays on every beat; set from Settings or CLICK_TOGGLE_NOTE, off at startup.
 extern bool clickOn;
 
@@ -56,8 +77,11 @@ void looperCapture(int bars);
 // Makes now the downbeat of bar 1: the clock jumps ahead to the next bar line, taking the history
 // with it, so what was just played leads into it. A loop starts over from its top.
 void looperRestart();
-// Stops the loop and releases its notes.
+// Stops the loop and releases its notes. Stop clears it; pause keeps it, for resume to pick up
+// again in step with the clock (or a restart to play from the top).
 void looperStop();
+void looperPause();
+void looperResume();
 bool looperPlaying();
 
 // The clock, the history and the loop, for the `loop` serial command.

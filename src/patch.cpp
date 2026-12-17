@@ -497,11 +497,12 @@ struct Settings
   int ledMode;
   bool monoOut;
   bool velocityOn;
+  int clockMode;
 
   bool operator!=(const Settings &other) const
   {
     return bpm != other.bpm || ledMode != other.ledMode || monoOut != other.monoOut ||
-           velocityOn != other.velocityOn;
+           velocityOn != other.velocityOn || clockMode != other.clockMode;
   }
 };
 
@@ -509,7 +510,7 @@ const char *const ledModeKeys[NUM_LED_MODES] = {"off", "lfo", "beat"};
 
 Settings currentSettings()
 {
-  return {bpm, ledMode, monoOut, velocityOn};
+  return {bpm, ledMode, monoOut, velocityOn, clockMode};
 }
 
 Settings settingsSaved;   // what's on the card
@@ -529,6 +530,7 @@ bool saveSettings(const Settings &settings)
   file.printf("led=%s\n", ledModeKeys[settings.ledMode]);
   file.printf("mono=%s\n", settings.monoOut ? "on" : "off");
   file.printf("velocity=%s\n", settings.velocityOn ? "on" : "off");
+  file.printf("clock=%s\n", settings.clockMode == CLOCK_INT ? "int" : "auto");
   file.close();
   SD.remove(SETTINGS_PATH);
   return SD.rename(SETTINGS_TEMP_PATH, SETTINGS_PATH);
@@ -579,6 +581,10 @@ void restoreSettings()
       else if (strcmp(key, "velocity") == 0)
       {
         velocityOn = strcmp(value, "on") == 0;
+      }
+      else if (strcmp(key, "clock") == 0)
+      {
+        clockMode = strcmp(value, "int") == 0 ? CLOCK_INT : CLOCK_AUTO;
       }
     }
     file.close();
