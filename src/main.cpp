@@ -171,6 +171,11 @@ void loop()
       }
     }
 
+    else if (keyDown[k] && keyTakenByMenu[k])
+    {
+      menuKeyHeld(note);
+    }
+
     if (!keyDown[k] && prevKeyDown[k] && !keyTakenByMenu[k])
     {
       looperNoteOff(note, SOURCE_KEYS);

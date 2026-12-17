@@ -27,9 +27,11 @@ void updateMenu(const ControlsInput &input);
 bool menuEncoderChangesWave();
 
 // Whether a key pressed now is a loop command instead of a note: the button is held. Give each
-// such key to menuKeyPressed().
+// such key to menuKeyPressed(), and every loop it's still down, to menuKeyHeld(), even once the
+// button's let go: holding a tempo key keeps changing the tempo, faster and faster.
 bool menuTakesKeys();
 void menuKeyPressed(int note);
+void menuKeyHeld(int note);
 
 // While a knob is being picked or assigned, it doesn't drive its param.
 bool menuLetsControlDrive(int control);

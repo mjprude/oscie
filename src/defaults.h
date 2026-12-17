@@ -248,15 +248,25 @@ constexpr bool DEFAULT_MONO_OUT = false;
 
 // --- Tempo and looper ---
 
-// The clock's tempo at startup, and the range Settings can set it to. Bars are 4/4, and the clock
-// runs from startup.
+// The clock's tempo at startup, and the range it can be set to. Bars are 4/4, and the clock runs
+// from startup.
 constexpr int DEFAULT_BPM = 120;
 constexpr int MIN_BPM = 40;
 constexpr int MAX_BPM = 240;
 constexpr int BEATS_PER_BAR = 4;
-// The longest loop. Holding the encoder button, the white keys from the left capture 1 to this
-// many bars, and the next white key up stops the loop.
-constexpr int LOOP_MAX_BARS = 8;
+// Holding the encoder button, the keys are loop commands. The white keys from the left capture
+// each of loopBarChoices bars, then come tempo down, tempo up and stop. The top black key,
+// LOOP_RESTART_NOTE, makes now the downbeat of bar 1, and starts the loop over from its top.
+constexpr int loopBarChoices[] = {1, 2, 4, 8, 12, 16};
+constexpr int NUM_LOOP_BAR_CHOICES = sizeof(loopBarChoices) / sizeof(loopBarChoices[0]);
+constexpr int LOOP_MAX_BARS = 16; // the longest of loopBarChoices
+constexpr int LOOP_RESTART_NOTE = 61; // C#4, the top black key
+// A tempo key nudges the tempo 1 BPM. Held past TEMPO_HOLD_DELAY_MS, it carries on at
+// TEMPO_RAMP_START_BPM_PER_S, doubling every TEMPO_RAMP_DOUBLING_MS up to TEMPO_RAMP_MAX_BPM_PER_S.
+constexpr uint32_t TEMPO_HOLD_DELAY_MS = 400;
+constexpr float TEMPO_RAMP_START_BPM_PER_S = 4.0f;
+constexpr uint32_t TEMPO_RAMP_DOUBLING_MS = 1000;
+constexpr float TEMPO_RAMP_MAX_BPM_PER_S = 32.0f;
 // The clock's resolution, in ticks per beat. Loops keep time in ticks, so a tempo change speeds a
 // loop up or slows it down instead of moving its notes.
 constexpr uint32_t LOOP_TICKS_PER_BEAT = 960;
@@ -270,7 +280,7 @@ constexpr uint32_t LOOP_LANE_MIN_TICKS = 10;
 // How many events (a note on, a note off, a knob move) the history keeps, at 8 bytes each. Enough
 // for LOOP_MAX_BARS and the bar under way, unless several knobs keep moving the whole time; then
 // the earliest moves drop out first.
-constexpr int LOOP_HISTORY_EVENTS = 12288;
+constexpr int LOOP_HISTORY_EVENTS = 16384;
 
 // --- Encoder LED ---
 

@@ -450,6 +450,28 @@ void looperCapture(int bars)
   startLoopAt((clockTick - loopStartTick) % loopLength);
 }
 
+void looperRestart()
+{
+  const uint32_t intoBar = clockTick % BAR_TICKS;
+  if (intoBar != 0)
+  {
+    const uint32_t jump = BAR_TICKS - intoBar;
+    const uint32_t kept = min(historyCount, static_cast<uint32_t>(LOOP_HISTORY_EVENTS));
+    for (uint32_t i = historyCount - kept; i < historyCount; ++i)
+    {
+      history[i % LOOP_HISTORY_EVENTS].tick += jump;
+    }
+    clockTick += jump;
+  }
+  clockFraction = 0.0;
+  if (playing)
+  {
+    looperStop();
+    loopStartTick = clockTick;
+    startLoopAt(0);
+  }
+}
+
 void playUntil(uint32_t pos)
 {
   while (playIndex < loopCount && loopEvents[playIndex].tick <= pos)

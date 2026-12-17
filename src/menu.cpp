@@ -124,6 +124,7 @@ void moveListSelection(int32_t steps)
 
 char messageTitle[16];
 char messageLine[24];
+bool messageLineBig = false; // see MenuReadout's line1Big
 uint32_t messageMs = MENU_MESSAGE_MS;
 
 // A message can be a summary instead; see MenuReadout.
@@ -137,6 +138,7 @@ void showMessage(const char *title, const char *line)
 {
   strlcpy(messageTitle, title, sizeof(messageTitle));
   strlcpy(messageLine, line, sizeof(messageLine));
+  messageLineBig = false;
   messageMs = MENU_MESSAGE_MS;
   messageIsSummary = false;
   setMenuState(MenuState::Message);
@@ -966,9 +968,15 @@ static bool isWhiteKey(int note)
   return pitchClass != 1 && pitchClass != 3 && pitchClass != 6 && pitchClass != 8 && pitchClass != 10;
 }
 
-void menuKeyPressed(int note)
+// The white keys after the bar choices.
+constexpr int TEMPO_DOWN_KEY = NUM_LOOP_BAR_CHOICES;
+constexpr int TEMPO_UP_KEY = NUM_LOOP_BAR_CHOICES + 1;
+constexpr int LOOP_STOP_KEY = NUM_LOOP_BAR_CHOICES + 2;
+
+// Counting the white keys from the left, 0 the first; -1 for a black key.
+static int whiteKeyIndex(int note)
 {
-  int whiteKey = -1; // counting from the left, 0 the first; -1 for a black key
+  int whiteKey = -1;
   for (int n = MIDI_FIRST_NOTE; n <= note && isWhiteKey(note); ++n)
   {
     if (isWhiteKey(n))
@@ -976,19 +984,86 @@ void menuKeyPressed(int note)
       ++whiteKey;
     }
   }
+  return whiteKey;
+}
 
-  if (whiteKey >= 0 && whiteKey < LOOP_MAX_BARS)
+// The tempo key being held, as -1 for down or 1 for up, when it went down, and how far the ramp
+// has got towards its next step.
+int tempoDirection = 0;
+uint32_t tempoPressedMs = 0;
+uint32_t tempoLastMs = 0;
+float tempoRampCarry = 0.0f;
+
+// Puts the tempo in the message, and keeps a message showing it up while it changes.
+void showTempo()
+{
+  strlcpy(messageTitle, "Tempo", sizeof(messageTitle));
+  snprintf(messageLine, sizeof(messageLine), "%d BPM", bpm);
+  messageLineBig = true;
+  if (menuState == MenuState::Message)
   {
-    const int bars = whiteKey + 1;
+    menuChangedMs = millis();
+  }
+  ++menuRevision;
+}
+
+void menuKeyHeld(int note)
+{
+  const int whiteKey = whiteKeyIndex(note);
+  const int direction = whiteKey == TEMPO_DOWN_KEY ? -1 : whiteKey == TEMPO_UP_KEY ? 1 : 0;
+  if (direction == 0 || direction != tempoDirection)
+  {
+    return;
+  }
+  const uint32_t now = millis();
+  const uint32_t heldMs = now - tempoPressedMs;
+  if (heldMs > TEMPO_HOLD_DELAY_MS)
+  {
+    const float doublings = static_cast<float>(heldMs - TEMPO_HOLD_DELAY_MS) / TEMPO_RAMP_DOUBLING_MS;
+    const float rate = min(TEMPO_RAMP_START_BPM_PER_S * powf(2.0f, doublings), TEMPO_RAMP_MAX_BPM_PER_S);
+    tempoRampCarry += rate * (now - tempoLastMs) / 1000.0f;
+    const int steps = static_cast<int>(tempoRampCarry);
+    if (steps > 0)
+    {
+      tempoRampCarry -= steps;
+      bpm = constrain(bpm + direction * steps, MIN_BPM, MAX_BPM);
+      showTempo();
+    }
+  }
+  tempoLastMs = now;
+}
+
+void menuKeyPressed(int note)
+{
+  const int whiteKey = whiteKeyIndex(note);
+  messageLineBig = false; // showTempo() sets it again
+
+  if (whiteKey >= 0 && whiteKey < NUM_LOOP_BAR_CHOICES)
+  {
+    const int bars = loopBarChoices[whiteKey];
     looperCapture(bars);
     strlcpy(messageTitle, "Loop", sizeof(messageTitle));
     snprintf(messageLine, sizeof(messageLine), bars == 1 ? "%d bar" : "%d bars", bars);
   }
-  else if (whiteKey == LOOP_MAX_BARS)
+  else if (whiteKey == TEMPO_DOWN_KEY || whiteKey == TEMPO_UP_KEY)
+  {
+    tempoDirection = whiteKey == TEMPO_UP_KEY ? 1 : -1;
+    tempoPressedMs = tempoLastMs = millis();
+    tempoRampCarry = 0.0f;
+    bpm = constrain(bpm + tempoDirection, MIN_BPM, MAX_BPM);
+    showTempo();
+  }
+  else if (whiteKey == LOOP_STOP_KEY)
   {
     looperStop();
     strlcpy(messageTitle, "Loop", sizeof(messageTitle));
     strlcpy(messageLine, "Stopped", sizeof(messageLine));
+  }
+  else if (note == LOOP_RESTART_NOTE)
+  {
+    looperRestart();
+    strlcpy(messageTitle, "Loop", sizeof(messageTitle));
+    strlcpy(messageLine, "From the top", sizeof(messageLine));
   }
   else if (menuState == MenuState::Holding)
   {
@@ -1012,7 +1087,7 @@ bool menuLetsControlDrive(int control)
 
 constexpr int NUM_HOLD_HELP_LINES = 4;
 const char *const holdHelpLines[NUM_HOLD_HELP_LINES] = {"Knob: assign it", "Turn: waveforms",
-                                                        "White key: loop bars", "Let go: face"};
+                                                        "Keys: loop, tempo", "Let go: face"};
 
 // What the current stop shows: its title, Stats, or nothing over the screen.
 void stopReadout(MenuReadout &readout)
@@ -1063,6 +1138,7 @@ MenuReadout menuReadout()
     readout.active = true;
     readout.title = messageTitle;
     readout.line1 = messageLine;
+    readout.line1Big = messageLineBig;
     break;
   case MenuState::List:
     readout.active = true;
@@ -1085,6 +1161,7 @@ MenuReadout menuReadout()
     {
       readout.title = messageTitle;
       readout.line1 = messageLine;
+    readout.line1Big = messageLineBig;
     }
     break;
   }

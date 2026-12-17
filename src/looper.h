@@ -9,7 +9,8 @@
 // bar. The loop's own notes and moves go into the history too, so capturing again layers whatever
 // was played over it.
 
-extern int bpm; // MIN_BPM to MAX_BPM; set from Settings and saved in settings.txt
+// MIN_BPM to MAX_BPM; set from Settings or the tempo keys and saved in settings.txt.
+extern int bpm;
 
 // Advances the clock and plays whatever of the loop has come due. Call first thing every loop.
 void looperUpdate();
@@ -49,6 +50,9 @@ void looperWaveChanged();
 
 // Loops the last bars whole bars (1 to LOOP_MAX_BARS), replacing any loop.
 void looperCapture(int bars);
+// Makes now the downbeat of bar 1: the clock jumps ahead to the next bar line, taking the history
+// with it, so what was just played leads into it. A loop starts over from its top.
+void looperRestart();
 // Stops the loop and releases its notes.
 void looperStop();
 bool looperPlaying();
