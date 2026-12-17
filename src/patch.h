@@ -32,7 +32,7 @@ void patchDefaults(Patch &patch);
 bool savePatch(const char *name, const Patch &patch);
 
 // Starts from the defaults and applies what the file has. Unknown keys are skipped. A knob layout
-// that names a missing param or puts two knobs on one param falls back to the default layout.
+// that names a missing param falls back to the default layout.
 bool loadPatch(const char *name, Patch &patch);
 
 // Prints a patch file as-is.

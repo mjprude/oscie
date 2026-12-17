@@ -191,9 +191,6 @@ extern int lfoShapes[NUM_LFOS];
 constexpr int NUM_LFO_TARGETS = 2;
 extern int lfoTargets[NUM_LFOS][NUM_LFO_TARGETS];
 
-// The control other than exceptControl that drives param, or -1 if none does.
-int controlOwningParam(int param, int exceptControl);
-
 // Sets every param to its default, the controls to the default layout, and the LFO targets to
 // their defaults.
 void paramsBegin();

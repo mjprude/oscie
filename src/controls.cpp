@@ -178,9 +178,35 @@ void allControlsNeedPickup()
   }
 }
 
+// Two knobs can share a param, but only one holds it at a time: picking it up takes it from the
+// other, which needs pickup again.
+void dropOtherHolders(int control)
+{
+  for (int i = 0; i < NUM_CONTROLS; ++i)
+  {
+    if (i != control && controlParam[i] == controlParam[control])
+    {
+      controlPickedUp[i] = false;
+    }
+  }
+}
+
+bool otherControlHolds(int control)
+{
+  for (int i = 0; i < NUM_CONTROLS; ++i)
+  {
+    if (i != control && controlParam[i] == controlParam[control] && controlPickedUp[i])
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
 void controlSkipPickup(int control)
 {
   controlPickedUp[control] = true;
+  dropOtherHolders(control);
 }
 
 // Where a knob at reading puts its param. Pan has a dead zone around the middle, so center is easy
@@ -208,9 +234,16 @@ void updateParamFromControl(int control, float reading)
     {
       return;
     }
+    // Taking a shared param from the knob holding it takes a move, so two knobs resting near the
+    // same value don't trade it back and forth.
+    if (otherControlHolds(control) && !controlMoving(control))
+    {
+      return;
+    }
     controlPickedUp[control] = true;
   }
 
+  dropOtherHolders(control); // knobs all start picked up, so the first to drive keeps it
   paramValues[param] = reading;
 }
 

@@ -124,7 +124,7 @@ void moveListSelection(int32_t steps)
 
 char messageTitle[16];
 char messageLine[24];
-bool messageLineBig = false; // see MenuReadout's line1Big
+uint8_t messageLineSize = 1; // see MenuReadout's line1Size
 uint32_t messageMs = MENU_MESSAGE_MS;
 
 // A message can be a summary instead; see MenuReadout.
@@ -138,7 +138,7 @@ void showMessage(const char *title, const char *line)
 {
   strlcpy(messageTitle, title, sizeof(messageTitle));
   strlcpy(messageLine, line, sizeof(messageLine));
-  messageLineBig = false;
+  messageLineSize = 1;
   messageMs = MENU_MESSAGE_MS;
   messageIsSummary = false;
   setMenuState(MenuState::Message);
@@ -181,8 +181,8 @@ void onAssignTap(int param)
   returnToStop();
 }
 
-// Every param the knob can take (not ones another knob or the volume knob drives), under section
-// headings, opening on its current param.
+// Every param the knob can take (any but the volume knob's), under section headings, opening on
+// its current param.
 void showAssignList(int control)
 {
   beginList(nullptr, onAssignTap);
@@ -191,7 +191,7 @@ void showAssignList(int control)
   int lastSection = -1;
   for (int param = 0; param < NUM_PARAMS; ++param)
   {
-    if (param == VOLUME_KNOB_PARAM || controlOwningParam(param, control) >= 0)
+    if (param == VOLUME_KNOB_PARAM)
     {
       continue;
     }
@@ -217,6 +217,30 @@ constexpr int KNOB_SET_SIZE = NUM_CONTROLS / 2;
 
 int knobSetFirstControl = 0; // the side the open page sets: 0 the sliders, KNOB_SET_SIZE the pots
 
+// Knobs on the other side keep their params, even ones the set has too.
+void applyKnobSet(int set, int firstControl)
+{
+  for (int i = 0; i < KNOB_SET_SIZE; ++i)
+  {
+    const int control = firstControl + i;
+    controlParam[control] = knobSets[set].params[i];
+    controlNeedsPickup(control);
+  }
+}
+
+// The set after the one the side has now, or the first if it has none of them.
+int nextKnobSet(int firstControl)
+{
+  for (int set = 0; set < NUM_KNOB_SETS; ++set)
+  {
+    if (memcmp(knobSets[set].params, &controlParam[firstControl], sizeof(knobSets[set].params)) == 0)
+    {
+      return (set + 1) % NUM_KNOB_SETS;
+    }
+  }
+  return 0;
+}
+
 void onKnobSetTap(int set)
 {
   if (set == LIST_BACK)
@@ -224,19 +248,7 @@ void onKnobSetTap(int set)
     returnToStop();
     return;
   }
-  for (int i = 0; i < KNOB_SET_SIZE; ++i)
-  {
-    const int control = knobSetFirstControl + i;
-    const int param = knobSets[set].params[i];
-    const int owner = controlOwningParam(param, control);
-    if (owner >= 0)
-    {
-      controlParam[owner] = controlParam[control]; // a swap, so no two knobs share a param
-      controlNeedsPickup(owner);
-    }
-    controlParam[control] = param;
-    controlNeedsPickup(control);
-  }
+  applyKnobSet(set, knobSetFirstControl);
   closeMenu();
   screenShowLayoutFor(PATCH_LAYOUT_MS);
 }
@@ -1022,7 +1034,7 @@ void showTempo()
 {
   strlcpy(messageTitle, clockSynced() ? "Ext tempo" : "Tempo", sizeof(messageTitle));
   snprintf(messageLine, sizeof(messageLine), "%d BPM", clockBpm());
-  messageLineBig = true;
+  messageLineSize = 3;
   if (menuState == MenuState::Message)
   {
     menuChangedMs = millis();
@@ -1059,7 +1071,7 @@ void menuKeyHeld(int note)
 void menuKeyPressed(int note)
 {
   const int whiteKey = whiteKeyIndex(note);
-  messageLineBig = false; // showTempo() sets it again
+  messageLineSize = 1; // showTempo() and the set keys set it again
 
   if (whiteKey >= 0 && whiteKey < NUM_LOOP_BAR_CHOICES)
   {
@@ -1090,6 +1102,16 @@ void menuKeyPressed(int note)
     clickOn = !clickOn;
     strlcpy(messageTitle, "Click", sizeof(messageTitle));
     strlcpy(messageLine, clickOn ? "On" : "Off", sizeof(messageLine));
+  }
+  else if (note == SLIDER_SET_NOTE || note == KNOB_SET_NOTE)
+  {
+    const bool sliders = note == SLIDER_SET_NOTE;
+    const int firstControl = sliders ? 0 : KNOB_SET_SIZE;
+    const int set = nextKnobSet(firstControl);
+    applyKnobSet(set, firstControl);
+    strlcpy(messageTitle, sliders ? "Sliders" : "Knobs", sizeof(messageTitle));
+    strlcpy(messageLine, knobSets[set].name, sizeof(messageLine));
+    messageLineSize = 2;
   }
   else if (note == LOOP_RESTART_NOTE)
   {
@@ -1170,7 +1192,7 @@ MenuReadout menuReadout()
     readout.active = true;
     readout.title = messageTitle;
     readout.line1 = messageLine;
-    readout.line1Big = messageLineBig;
+    readout.line1Size = messageLineSize;
     break;
   case MenuState::List:
     readout.active = true;
@@ -1193,7 +1215,7 @@ MenuReadout menuReadout()
     {
       readout.title = messageTitle;
       readout.line1 = messageLine;
-    readout.line1Big = messageLineBig;
+    readout.line1Size = messageLineSize;
     }
     break;
   }

@@ -302,7 +302,7 @@ void renderMenu(const MenuReadout &menu)
     }
     if (menu.line1)
     {
-      printCentered(menu.line1, 36, menu.line1Big ? 3 : 1);
+      printCentered(menu.line1, 36, menu.line1Size > 0 ? menu.line1Size : 1);
     }
     if (menu.line2)
     {

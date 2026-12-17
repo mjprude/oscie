@@ -30,11 +30,12 @@ struct MenuReadout
   int itemCount;
   int selected;
 
-  // Message otherwise: the title and up to two small lines. line1Big makes the first line
-  // bigger than the title instead, for a number that's the point of the message.
+  // Message otherwise: the title and up to two lines. The first is line1Size (1 small, the
+  // default; 2 the title's size, ten characters; 3 bigger, for a number that's the point of the
+  // message), the second small.
   const char *line1;
   const char *line2;
-  bool line1Big;
+  uint8_t line1Size;
 
   // Instead of either, a summary when summaryTop is set: big text across the top, one line or two
   // split at a newline, ten characters a line; a tiny label in a rule across the middle; and big

@@ -77,7 +77,9 @@ constexpr int defaultControlParam[NUM_CONTROLS] = {
 
 // The Sliders and Knobs pages' sets, each four params to put on the sliders (S1-S4, left to right) or the pots
 // (P1-P4: top left, top right, bottom left, bottom right) in one go. A param another knob already
-// has swaps over to it. Names show in big text, so ten characters at most. Add or reorder freely.
+// has stays there too: two knobs can share one. Names show in big text, so ten characters at most.
+// Add or reorder freely. Holding the encoder button, SLIDER_SET_NOTE and KNOB_SET_NOTE step each
+// side through them in this order.
 struct KnobSet
 {
     const char *name;
@@ -269,6 +271,8 @@ constexpr int NUM_LOOP_BAR_CHOICES = sizeof(loopBarChoices) / sizeof(loopBarChoi
 constexpr int LOOP_MAX_BARS = 16;     // the longest of loopBarChoices
 constexpr int LOOP_RESTART_NOTE = 61; // C#4, the top black key
 constexpr int CLICK_TOGGLE_NOTE = 58; // Bb3, which turns the click on and off
+constexpr int SLIDER_SET_NOTE = 49;   // C#3, which puts the next of knobSets on the sliders
+constexpr int KNOB_SET_NOTE = 51;     // D#3, which puts the next of knobSets on the pots
 // The click: a short sine blip on every beat, CLICK_DOWNBEAT_HZ on the downbeat and CLICK_BEAT_HZ
 // on the rest, CLICK_MS long, at CLICK_LEVEL (a fraction of full scale). It's off at startup;
 // Settings or CLICK_TOGGLE_NOTE turns it on. It goes out dry and centered, after the effects, and

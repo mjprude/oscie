@@ -184,13 +184,6 @@ bool layoutIsValid(const int layout[NUM_CONTROLS])
     {
       return false;
     }
-    for (int j = i + 1; j < NUM_CONTROLS; ++j)
-    {
-      if (layout[i] == layout[j])
-      {
-        return false;
-      }
-    }
   }
   return true;
 }

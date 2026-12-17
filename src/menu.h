@@ -11,7 +11,8 @@
 // tap opens them; in a list, Back returns to the name. A tap on Stats resets its peaks.
 // Holding the button and turning steps the oscillators' shapes. Holding it and pressing a white
 // key captures a loop, the leftmost 1 bar up to LOOP_MAX_BARS, and the next white key stops it;
-// the keys play no notes while it's held. Holding it and moving a knob
+// the keys play no notes while it's held. Holding it and pressing SLIDER_SET_NOTE or
+// KNOB_SET_NOTE puts the next of knobSets on the sliders or the pots. Holding it and moving a knob
 // assigns that knob: turn the encoder to choose its param and tap to confirm. Holding it and
 // letting go without either goes back to the face, and so does a long press in a list (except on
 // a saved patch, where it offers to overwrite it).

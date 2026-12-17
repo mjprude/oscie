@@ -86,18 +86,6 @@ int driveTypeFromKey(const char *key)
   return -1;
 }
 
-int controlOwningParam(int param, int exceptControl)
-{
-  for (int i = 0; i < NUM_CONTROLS; ++i)
-  {
-    if (i != exceptControl && controlParam[i] == param)
-    {
-      return i;
-    }
-  }
-  return -1;
-}
-
 float attackMsFromParam(float value)
 {
   return ATTACK_MIN_MS + value * (ATTACK_MAX_MS - ATTACK_MIN_MS);

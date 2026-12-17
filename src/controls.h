@@ -46,7 +46,8 @@ void setEncoderLed(uint32_t color);
 ControlsInput readControls();
 
 // Feeds each knob's reading into its param, through pickup: a knob that needs pickup leaves its
-// param alone until it reaches the param's value, so nothing jumps. Knobs that mayDrive turns
+// param alone until it reaches the param's value, so nothing jumps. Knobs sharing a param take
+// turns: the one that last picked it up drives it, and another takes over by moving to its value. Knobs that mayDrive turns
 // down are skipped. The first call only records where the knobs are.
 void applyControls(const ControlsInput &input, bool (*mayDrive)(int control));
 
