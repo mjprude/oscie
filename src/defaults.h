@@ -259,8 +259,17 @@ constexpr int BEATS_PER_BAR = 4;
 // LOOP_RESTART_NOTE, makes now the downbeat of bar 1, and starts the loop over from its top.
 constexpr int loopBarChoices[] = {1, 2, 4, 8, 12, 16};
 constexpr int NUM_LOOP_BAR_CHOICES = sizeof(loopBarChoices) / sizeof(loopBarChoices[0]);
-constexpr int LOOP_MAX_BARS = 16; // the longest of loopBarChoices
+constexpr int LOOP_MAX_BARS = 16;     // the longest of loopBarChoices
 constexpr int LOOP_RESTART_NOTE = 61; // C#4, the top black key
+constexpr int CLICK_TOGGLE_NOTE = 58; // Bb3, which turns the click on and off
+// The click: a short sine blip on every beat, CLICK_DOWNBEAT_HZ on the downbeat and CLICK_BEAT_HZ
+// on the rest, CLICK_MS long, at CLICK_LEVEL (a fraction of full scale). It's off at startup;
+// Settings or CLICK_TOGGLE_NOTE turns it on. It goes out dry and centered, after the effects, and
+// the Volume knob sets its level along with the rest.
+constexpr float CLICK_DOWNBEAT_HZ = 1760.0f;
+constexpr float CLICK_BEAT_HZ = 880.0f;
+constexpr int CLICK_MS = 30;
+constexpr float CLICK_LEVEL = 0.2f;
 // A tempo key nudges the tempo 1 BPM. Held past TEMPO_HOLD_DELAY_MS, it carries on at
 // TEMPO_RAMP_START_BPM_PER_S, doubling every TEMPO_RAMP_DOUBLING_MS up to TEMPO_RAMP_MAX_BPM_PER_S.
 constexpr uint32_t TEMPO_HOLD_DELAY_MS = 400;

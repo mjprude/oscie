@@ -609,6 +609,7 @@ enum Setting
   SETTING_BPM,
   SETTING_MONO,
   SETTING_VELOCITY,
+  SETTING_CLICK,
   SETTING_DRIVE_TYPE,
 };
 
@@ -619,6 +620,7 @@ char ledLabel[12];       // "LED Beat"
 char bpmLabel[12];       // "BPM 120", or "BPM [120]" while it's being set
 char monoLabel[12];      // "Mono On"
 char velocityLabel[12];  // "Vel Off"
+char clickLabel[12];     // "Click On"
 char driveTypeLabel[12]; // "Drive Soft"
 
 // A tap on BPM starts setting it: turning changes it, and another tap finishes.
@@ -655,6 +657,10 @@ void onSettingsTap(int setting)
   {
     velocityOn = !velocityOn;
   }
+  else if (setting == SETTING_CLICK)
+  {
+    clickOn = !clickOn;
+  }
   else if (setting == SETTING_DRIVE_TYPE)
   {
     driveType = (driveType + 1) % NUM_DRIVE_TYPES;
@@ -671,9 +677,11 @@ void showSettings(int select)
   snprintf(bpmLabel, sizeof(bpmLabel), settingBpm ? "BPM [%d]" : "BPM %d", bpm);
   snprintf(monoLabel, sizeof(monoLabel), "Mono %s", monoOut ? "On" : "Off");
   snprintf(velocityLabel, sizeof(velocityLabel), "Vel %s", velocityOn ? "On" : "Off");
+  snprintf(clickLabel, sizeof(clickLabel), "Click %s", clickOn ? "On" : "Off");
   snprintf(driveTypeLabel, sizeof(driveTypeLabel), "Drive %s", driveTypeDefs[driveType].name);
   const int items[] = {addListItem(ledLabel, SETTING_LED), addListItem(bpmLabel, SETTING_BPM),
                        addListItem(monoLabel, SETTING_MONO), addListItem(velocityLabel, SETTING_VELOCITY),
+                       addListItem(clickLabel, SETTING_CLICK),
                        addListItem(driveTypeLabel, SETTING_DRIVE_TYPE)};
   listSelected = items[select];
   addListItem("Back", LIST_BACK);
@@ -1058,6 +1066,12 @@ void menuKeyPressed(int note)
     looperStop();
     strlcpy(messageTitle, "Loop", sizeof(messageTitle));
     strlcpy(messageLine, "Stopped", sizeof(messageLine));
+  }
+  else if (note == CLICK_TOGGLE_NOTE)
+  {
+    clickOn = !clickOn;
+    strlcpy(messageTitle, "Click", sizeof(messageTitle));
+    strlcpy(messageLine, clickOn ? "On" : "Off", sizeof(messageLine));
   }
   else if (note == LOOP_RESTART_NOTE)
   {

@@ -6,6 +6,7 @@
 #include "synth.h"
 
 int bpm = DEFAULT_BPM;
+bool clickOn = false;
 
 constexpr uint32_t BAR_TICKS = LOOP_TICKS_PER_BEAT * BEATS_PER_BAR;
 constexpr int NUM_NOTES = 128;
@@ -483,6 +484,17 @@ void playUntil(uint32_t pos)
 void looperUpdate()
 {
   advanceClock();
+  // Each beat as it starts, including a restart's jump to the downbeat.
+  static uint32_t lastBeat = 0;
+  const uint32_t beat = clockTick / LOOP_TICKS_PER_BEAT;
+  if (beat != lastBeat)
+  {
+    lastBeat = beat;
+    if (clickOn)
+    {
+      synthClick(clockBeatInBar() == 0);
+    }
+  }
   if (!playing)
   {
     return;

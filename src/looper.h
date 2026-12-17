@@ -12,6 +12,9 @@
 // MIN_BPM to MAX_BPM; set from Settings or the tempo keys and saved in settings.txt.
 extern int bpm;
 
+// Whether the click plays on every beat; set from Settings or CLICK_TOGGLE_NOTE, off at startup.
+extern bool clickOn;
+
 // Advances the clock and plays whatever of the loop has come due. Call first thing every loop.
 void looperUpdate();
 

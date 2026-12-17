@@ -36,6 +36,9 @@ extern bool monoOut;
 // in settings.txt. Loops still record each note's velocity, so turning it back on brings it back.
 extern bool velocityOn;
 
+// Plays the click: higher on the downbeat.
+void synthClick(bool downbeat);
+
 // Drive's curve, a DriveType; set from Settings and saved in patches.
 extern int driveType;
 

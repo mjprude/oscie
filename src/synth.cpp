@@ -185,6 +185,10 @@ AudioEffectPan panner; //xy=1850,450
 AudioEffectJunoChorus chorus; //xy=1950,450
 AudioMixer4 outMixLeft; //xy=1850,400
 AudioMixer4 outMixRight; //xy=1850,470
+// The click skips the effects: clickMixLeft adds it to outMixLeft (ch0 the synth, ch1 the click),
+// and outMixRight takes it on ch2. The scope still shows outMixLeft, without it.
+AudioSynthSimpleDrum click; //xy=1700,380
+AudioMixer4 clickMixLeft; //xy=1950,400
 AudioOutputI2S i2s1; //xy=2020,380
 AudioOutputUSB usb1; //xy=2020,440
 AudioConnection patchCord1(waveform1, 0, oscMix1, 0);
@@ -351,9 +355,12 @@ AudioConnection patchCordDelayFade1(delayFade1, 0, delayTaps, 1);
 AudioConnection patchCordDelayTone(delayTaps, 0, delayTone, 0);
 AudioConnection patchCordDelayRepeat(delayTone, 0, delayFeedback, 1);
 AudioConnection patchCordDelayOut(delayTaps, 0, pannedMix, 1);
-AudioConnection patchCord30(outMixLeft, 0, i2s1, 0);
+AudioConnection patchCordClickSynth(outMixLeft, 0, clickMixLeft, 0);
+AudioConnection patchCordClickLeft(click, 0, clickMixLeft, 1);
+AudioConnection patchCordClickRight(click, 0, outMixRight, 2);
+AudioConnection patchCord30(clickMixLeft, 0, i2s1, 0);
 AudioConnection patchCord31(outMixRight, 0, i2s1, 1);
-AudioConnection patchCord32(outMixLeft, 0, usb1, 0);
+AudioConnection patchCord32(clickMixLeft, 0, usb1, 0);
 AudioConnection patchCord33(outMixRight, 0, usb1, 1);
 AudioRecordQueue scopeQueue; //xy=2020,560
 AudioConnection patchCord34(outMixLeft, 0, scopeQueue, 0); // the face's scope shows the left side
@@ -862,6 +869,10 @@ void synthBegin()
   }
   toneFilter.octaveControl(TONE_OCTAVES);
   chorus.dryAndWetGain(CHORUS_GAIN);
+  click.length(CLICK_MS);
+  click.pitchMod(0.5f); // a steady pitch
+  clickMixLeft.gain(0, 1.0f);
+  clickMixLeft.gain(1, CLICK_LEVEL);
   applyWaveCombo(waveComboIndex);
 
   for (int ch = 0; ch < 4; ++ch)
@@ -906,6 +917,12 @@ bool velocityOn = DEFAULT_VELOCITY_ON;
 
 AudioSynthLfo *const lfos[NUM_LFOS] = {&lfo1, &lfo2};
 uint32_t lfoLastPeakMs[NUM_LFOS] = {};
+
+void synthClick(bool downbeat)
+{
+  click.frequency(downbeat ? CLICK_DOWNBEAT_HZ : CLICK_BEAT_HZ);
+  click.noteOn();
+}
 
 uint32_t synthLfoLastPeakMs(int lfo)
 {
@@ -1092,6 +1109,7 @@ void synthUpdate()
   outMixLeft.gain(3, crossLevel * reverbMix);
   outMixRight.gain(0, rightLevel);
   outMixRight.gain(1, rightLevel * reverbMix);
+  outMixRight.gain(2, rightLevel * CLICK_LEVEL);
 
   updateDrive(soundValues[PARAM_DRIVE]);
   // Tone: each LFO swings it up to half the knob's span either way at full Amount, as the params
